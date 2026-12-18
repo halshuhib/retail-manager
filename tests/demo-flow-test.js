@@ -13,7 +13,7 @@ const loyaltyEarned=C.loyaltyEarn(totals.total,d.tenant.loyaltyRate);
 cust.points=Math.max(0,cust.points-totals.loyalty)+loyaltyEarned;
 assert.strictEqual(C.stockOf(d.stockMoves,prod.id,wh.id),stockBefore-2);
 assert.strictEqual(pointsBefore,180); assert.strictEqual(loyaltyEarned,8); assert.strictEqual(cust.points,158);
-const inv={id:'demo_test_invoice',tenantId:d.tenant.id,number:'DEMO-TEST',customerId:cust.id,payment:'نقدي',lines,...totals,loyaltyRedeemed:totals.loyalty,loyaltyEarned,loyaltyRate:d.tenant.loyaltyRate,status:'sold',shiftId:shift.id,archived:false,demo:true};
+const inv={id:'demo_test_invoice',tenantId:d.tenant.id,number:'DEMO-TEST',customerId:cust.id,customerMobile:cust.mobileKey,customerMobileKey:cust.mobileKey,payment:'نقدي',lines,...totals,loyaltyRedeemed:totals.loyalty,loyaltyEarned,loyaltyRate:d.tenant.loyaltyRate,status:'sold',shiftId:shift.id,archived:false,demo:true};
 d.invoices.push(inv);
 // إرجاع يعيد المخزون ويخرج الفاتورة من المبيعات ويعكس نقاط الولاء
 const salesWithTest=d.invoices.filter(i=>i.status!=='returned').reduce((s,i)=>s+i.total,0);
@@ -40,5 +40,5 @@ let fresh=C.buildDemoData('2026-12-18T09:00:00Z');
 assert.strictEqual(fresh.products.length,12); assert.strictEqual(new Set(fresh.products.map(p=>p.barcode)).size,12);
 assert.strictEqual(fresh.invoices.length,4);
 const app=fs.readFileSync(__dirname+'/../app.js','utf8');
-for(const needle of ['enterDemo()','seedDemo','resetDemo','demo@retail-manager.test','وضع تجريبي للاختبار فقط','جولة اختبار سريعة','reverseLoyaltyOnReturn','loyaltyEarned']) assert.ok(app.includes(needle),needle);
+for(const needle of ['enterDemo()','seedDemo','resetDemo','demo@retail-manager.test','وضع تجريبي للاختبار فقط','جولة اختبار سريعة','reverseLoyaltyOnReturn','loyaltyEarned','searchPosCustomer','joinPosLoyalty','declinePosLoyalty','هل ترغب بالانضمام مجانًا لبرنامج الولاء','لن يُحفظ الرقم إلا بموافقة العميل','0500000011']) assert.ok(app.includes(needle),needle);
 console.log('RETAIL DEMO FLOW TESTS PASSED', {sales,profit,payrollTotal,points:cust.points});

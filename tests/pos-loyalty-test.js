@@ -1,0 +1,38 @@
+const fs=require('fs'), vm=require('vm'), assert=require('assert');
+const els=new Map();
+function el(sel){ if(!els.has(sel)) els.set(sel,{innerHTML:'',textContent:'',value:'',style:{},dataset:{},disabled:false,showModal(){},close(){}}); return els.get(sel); }
+const store=new Map();
+const ctx={console,setTimeout,clearTimeout,TextEncoder,crypto:require('crypto').webcrypto,Blob,Response,DecompressionStream,DOMParser:class{},URL,location:{reload(){}}};
+ctx.window=ctx; ctx.globalThis=ctx; ctx.scrollTo=()=>{}; ctx.open=()=>({document:{write(){},close(){}}});
+ctx.localStorage={getItem:k=>store.has(k)?store.get(k):null,setItem:(k,v)=>store.set(k,String(v)),removeItem:k=>store.delete(k)};
+ctx.document={body:{dataset:{}},querySelector:el};
+vm.createContext(ctx);
+const run=code=>vm.runInContext(code,ctx);
+for(const f of ['core.js','template-data.js','app.js']) run(fs.readFileSync(__dirname+'/../'+f,'utf8'));
+(async()=>{
+  await run('enterDemo()');
+  run("tab='pos';render()");
+  const html=()=>el('#app').innerHTML+el('#tabbody').innerHTML;
+  assert.ok(html().includes('برنامج الولاء'));
+  el('#pos_mobile').value='٠٥٠٠٠٠٠٠١١'; run("posMobileInput='٠٥٠٠٠٠٠٠١١';searchPosCustomer()");
+  assert.strictEqual(run('selectedPosCustomer().name'),'عميل تجريبي — أبو فهد');
+  assert.strictEqual(run('selectedPosCustomer().points'),180);
+  assert.ok(html().includes('نقاطه <b>180</b>'));
+  const before=run('db.customers.length');
+  run('clearPosCustomer()'); el('#pos_mobile').value='0559999999'; run("posMobileInput='0559999999';searchPosCustomer()");
+  assert.strictEqual(run('posLoyaltyState.status'),'notfound');
+  assert.ok(html().includes('هل ترغب بالانضمام'));
+  run('declinePosLoyalty()');
+  assert.strictEqual(run('db.customers.length'),before);
+  assert.strictEqual(run('posMobileInput'),'');
+  assert.ok(!run("JSON.stringify(db.customers)").includes('559999999'));
+  el('#pos_mobile').value='+966 55 888 7777'; run("posMobileInput='+966 55 888 7777';searchPosCustomer()");
+  el('#pos_cust_name').value=''; run("posCustomerNameInput='';joinPosLoyalty()");
+  assert.strictEqual(run('db.customers.length'),before+1);
+  assert.strictEqual(run('selectedPosCustomer().mobileKey'),'+966558887777');
+  assert.strictEqual(run('selectedPosCustomer().name'),'عميل ولاء');
+  run('clearPosCustomer()'); el('#pos_mobile').value='٠٥٥٨٨٨٧٧٧٧'; run("posMobileInput='٠٥٥٨٨٨٧٧٧٧';searchPosCustomer()");
+  assert.strictEqual(run('db.customers.length'),before+1);
+  assert.strictEqual(run('selectedPosCustomer().mobileKey'),'+966558887777');
+  console.log('POS LOYALTY UI FLOW TESTS PASSED');
+})().catch(e=>{console.error(e);process.exit(1)});

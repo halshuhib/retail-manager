@@ -68,7 +68,47 @@
   }
   function tenantRows(rows, tenantId) { return (rows || []).filter(r => r.tenantId === tenantId); }
   function margin(price, cost) { price = Number(price) || 0; cost = Number(cost) || 0; return { profit: R2(price - cost), pct: price ? R2((price - cost) / price * 100) : 0 }; }
-  function validMobile(m) { const d = String(m || '').replace(/[\s-]/g, '').replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)); return /^(\+9665\d{8}|05\d{8})$/.test(d); }
+  function normalizeSaudiMobile(m) {
+    let d = String(m || '').trim()
+      .replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c))
+      .replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c))
+      .replace(/[\s\-()]/g, '');
+    if (d.startsWith('00966')) d = '+' + d.slice(2);
+    else if (d.startsWith('966')) d = '+' + d;
+    else if (d.startsWith('05')) d = '+966' + d.slice(1);
+    return /^\+9665\d{8}$/.test(d) ? d : '';
+  }
+  function validMobile(m) { return !!normalizeSaudiMobile(m); }
+  function customerMobileKey(m) { return normalizeSaudiMobile(m); }
+  function findCustomerByMobile(customers, tenantId, mobile) {
+    const key = customerMobileKey(mobile);
+    if (!key) return null;
+    return (customers || []).find(c => c.tenantId === tenantId && (c.mobileKey === key || customerMobileKey(c.mobile) === key)) || null;
+  }
+  function ensureCustomerByMobile(customers, opt) {
+    opt = opt || {};
+    const key = customerMobileKey(opt.mobile);
+    if (!key) return { ok: false, error: 'invalid_mobile', customer: null, created: false };
+    const existing = findCustomerByMobile(customers, opt.tenantId, key);
+    if (existing) {
+      existing.mobile = key; existing.mobileKey = key;
+      if (opt.consent) { existing.loyaltyMember = true; existing.loyaltyConsentAt = existing.loyaltyConsentAt || opt.at || new Date().toISOString(); }
+      if (opt.name && (!existing.name || existing.name === 'عميل ولاء')) existing.name = String(opt.name).trim();
+      return { ok: true, customer: existing, created: false, duplicatePrevented: true };
+    }
+    if (!opt.consent) return { ok: false, error: 'consent_required', customer: null, created: false };
+    const customer = {
+      id: opt.id || ('cust_' + String(opt.tenantId || 'tenant').replace(/[^A-Za-z0-9_-]/g, '_') + '_' + key.slice(1)),
+      tenantId: opt.tenantId, archived: false,
+      name: String(opt.name || '').trim() || 'عميل ولاء',
+      mobile: key, mobileKey: key, creditLimit: Number(opt.creditLimit) || 0,
+      points: Number(opt.points) || 0, loyaltyMember: true,
+      loyaltyConsentAt: opt.at || new Date().toISOString()
+    };
+    if (opt.demo) customer.demo = true;
+    customers.push(customer);
+    return { ok: true, customer, created: true, duplicatePrevented: false };
+  }
   function validPassword(p) { return typeof p === 'string' && p.length >= 8 && /[A-Za-z\u0600-\u06FF]/.test(p) && /\d/.test(p); }
   function csvCell(v){ let s=String(v??''); if(/^[=+\-@\t\r]/.test(s)) s="'"+s; return '"'+s.replace(/"/g,'""')+'"'; }
   function parseCsv(text){ const rows=[]; let row=[],cell='',q=false; text=String(text||'').replace(/^\uFEFF/,'');
@@ -100,9 +140,9 @@
       stockMoves.push({...base,id:'demo_stock_open_'+(i+1),productId:products[i].id,warehouseId:warehouses[0].id,qty:main,type:'كمية افتتاحية تجريبية',at:d(-20)});
       if(second) stockMoves.push({...base,id:'demo_stock_open2_'+(i+1),productId:products[i].id,warehouseId:warehouses[1].id,qty:second,type:'كمية افتتاحية تجريبية',at:d(-20)}); });
     const customers=[
-      {...base,id:'demo_customer_1',name:'عميل تجريبي — أبو فهد',mobile:'0500000011',creditLimit:5000,points:180},
-      {...base,id:'demo_customer_2',name:'عميلة تجريبية — أم سارة',mobile:'0500000012',creditLimit:3000,points:95},
-      {...base,id:'demo_customer_3',name:'عميل تجريبي — شركة الأفق',mobile:'0500000013',creditLimit:20000,points:420}];
+      {...base,id:'demo_customer_1',name:'عميل تجريبي — أبو فهد',mobile:'+966500000011',mobileKey:'+966500000011',loyaltyMember:true,creditLimit:5000,points:180},
+      {...base,id:'demo_customer_2',name:'عميلة تجريبية — أم سارة',mobile:'+966500000012',mobileKey:'+966500000012',loyaltyMember:true,creditLimit:3000,points:95},
+      {...base,id:'demo_customer_3',name:'عميل تجريبي — شركة الأفق',mobile:'+966500000013',mobileKey:'+966500000013',loyaltyMember:true,creditLimit:20000,points:420}];
     const suppliers=[
       {...base,id:'demo_supplier_1',name:'مورد إلكترونيات تجريبي',mobile:'0500000021',terms:'30 يومًا'},
       {...base,id:'demo_supplier_2',name:'مورد أجهزة منزلية تجريبي',mobile:'0500000022',terms:'45 يومًا'},
@@ -117,7 +157,7 @@
     function invoice(n,customer,payment,lines,opt){
       opt=opt||{}; const totals=invoiceTotals(lines,{discount:opt.discount||0,loyaltyRedeem:opt.loyalty||0,taxRate:15});
       return {...base,id:'demo_invoice_'+n,number:'DEMO-INV-'+(1000+n),branch:branches[0].name,warehouseId:warehouses[0].id,
-        customerId:customer?customer.id:'',customerName:customer?customer.name:'',payment,lines,...totals,loyaltyRedeemed:totals.loyalty,loyaltyEarned:customer?loyaltyEarn(totals.total,2):0,loyaltyRate:2,status:opt.status||'sold',shiftId:opt.shiftId||shifts[0].id,at:d(opt.days||-1)};
+        customerId:customer?customer.id:'',customerName:customer?customer.name:'',customerMobile:customer?customer.mobileKey:'',customerMobileKey:customer?customer.mobileKey:'',payment,lines,...totals,loyaltyRedeemed:totals.loyalty,loyaltyEarned:customer?loyaltyEarn(totals.total,2):0,loyaltyRate:2,status:opt.status||'sold',shiftId:opt.shiftId||shifts[0].id,at:d(opt.days||-1)};
     }
     const line=(i,qty)=>({productId:products[i].id,name:products[i].name,price:products[i].price,cost:products[i].cost,qty});
     const invoices=[
@@ -164,6 +204,6 @@
       user:{id:DEMO.userId,tenantId:T,username:DEMO.username,mobile:'0500000000',email:DEMO.email,role:'owner',demo:true},
       branches,warehouses,products,stockMoves,customers,suppliers,invoices,purchases,expenses,incomes,serviceOrders,warranties,offers,documents,employees,attendance,leaves,shifts,messages,audit};
   }
-  const api = { DEMO, buildDemoData, csvCell, parseCsv, planLimit, R2, uid, PLANS, plan, invoiceTotals, stockOf, payroll, expiryStatus, applyCoupon, loyaltyEarn, loyaltyReturnAdjustment, reverseLoyaltyOnReturn, tenantRows, margin, trialStatus, validMobile, validPassword, VERSION: '1.4.1' };
+  const api = { DEMO, buildDemoData, csvCell, parseCsv, planLimit, R2, uid, PLANS, plan, invoiceTotals, stockOf, payroll, expiryStatus, applyCoupon, loyaltyEarn, loyaltyReturnAdjustment, reverseLoyaltyOnReturn, tenantRows, margin, trialStatus, normalizeSaudiMobile, customerMobileKey, findCustomerByMobile, ensureCustomerByMobile, validMobile, validPassword, VERSION: '1.5.0' };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else g.RetailCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

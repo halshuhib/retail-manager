@@ -32,7 +32,39 @@ let parsed=C.parseCsv('الاسم,الباركود,السعر\n"منتج, خاص
 assert.strictEqual(parsed.length,3); assert.strictEqual(parsed[1][0],'منتج, خاص');
 assert.strictEqual(C.csvCell('=SUM(A1)'),'\"\'=SUM(A1)\"');
 assert.strictEqual(C.planLimit('growth','branches'),3); assert.strictEqual(C.planLimit('free','products'),100);
-assert.strictEqual(C.VERSION,'1.4.1');
+assert.strictEqual(C.VERSION,'1.5.0');
+
+// الجوال مفتاح أساسي موحّد: صيغ متعددة لعميل واحد، وموافقة قبل الحفظ
+assert.strictEqual(C.normalizeSaudiMobile('0500000011'),'+966500000011');
+assert.strictEqual(C.normalizeSaudiMobile('+966 50 000 0011'),'+966500000011');
+assert.strictEqual(C.normalizeSaudiMobile('00966500000011'),'+966500000011');
+assert.strictEqual(C.normalizeSaudiMobile('٠٥٠٠٠٠٠٠١١'),'+966500000011');
+assert.strictEqual(C.normalizeSaudiMobile('۰۵۰۰۰۰۰۰۱۱'),'+966500000011');
+assert.strictEqual(C.normalizeSaudiMobile('123'),'');
+let loyaltyCustomers=[];
+let refused=C.ensureCustomerByMobile(loyaltyCustomers,{tenantId:'shop1',mobile:'0551234567',consent:false});
+assert.strictEqual(refused.ok,false); assert.strictEqual(loyaltyCustomers.length,0);
+let joined=C.ensureCustomerByMobile(loyaltyCustomers,{tenantId:'shop1',mobile:'٠٥٥١٢٣٤٥٦٧',name:'',consent:true});
+assert.strictEqual(joined.created,true); assert.strictEqual(joined.customer.mobileKey,'+966551234567');
+assert.strictEqual(joined.customer.name,'عميل ولاء');
+let duplicate=C.ensureCustomerByMobile(loyaltyCustomers,{tenantId:'shop1',mobile:'+966551234567',name:'اسم آخر',consent:true});
+assert.strictEqual(duplicate.created,false); assert.strictEqual(duplicate.duplicatePrevented,true);
+assert.strictEqual(loyaltyCustomers.length,1);
+assert.strictEqual(C.findCustomerByMobile(loyaltyCustomers,'shop1','0551234567').id,joined.customer.id);
+assert.strictEqual(C.findCustomerByMobile(loyaltyCustomers,'shop2','0551234567'),null);
+let otherShop=C.ensureCustomerByMobile(loyaltyCustomers,{tenantId:'shop2',mobile:'0551234567',consent:true});
+assert.strictEqual(otherShop.created,true); assert.strictEqual(loyaltyCustomers.length,2);
+// عميل جديد يكسب ثم يستبدل ثم يُرجع فتعود نقاطه
+let newCust=joined.customer;
+let earnTotals=C.invoiceTotals([{qty:2,price:100,cost:60}],{taxRate:15});
+newCust.points+=C.loyaltyEarn(earnTotals.total,2);
+assert.strictEqual(newCust.points,4);
+let redeemTotals=C.invoiceTotals([{qty:1,price:100,cost:60}],{loyaltyRedeem:4,taxRate:15});
+let redeemEarned=C.loyaltyEarn(redeemTotals.total,2);
+newCust.points=Math.max(0,newCust.points-redeemTotals.loyalty)+redeemEarned;
+assert.strictEqual(newCust.points,2);
+let returnAdj=C.reverseLoyaltyOnReturn(newCust,{loyaltyRedeemed:redeemTotals.loyalty,loyaltyEarned:redeemEarned},2);
+assert.deepStrictEqual(returnAdj,{redeemed:4,earned:2,net:2}); assert.strictEqual(newCust.points,4);
 console.log('ALL RETAIL CORE TESTS PASSED');
 // قالب Excel الحقيقي مضمّن وقابل للاستيراد XLSX
 const fs=require('fs'), vm=require('vm'), ctx={window:{}}; vm.createContext(ctx);
@@ -47,7 +79,9 @@ console.log('RETAIL XLSX TEMPLATE TESTS PASSED');
 let demo=C.buildDemoData('2026-12-18T09:00:00Z');
 assert.strictEqual(demo.tenant.id,C.DEMO.tenantId); assert.ok(demo.tenant.demo&&demo.user.demo);
 assert.ok(demo.products.length>=12&&demo.branches.length===2&&demo.warehouses.length===2);
-assert.ok(demo.customers.every(c=>c.points>0)&&demo.suppliers.length>=3&&demo.purchases.length>=3);
+assert.ok(demo.customers.every(c=>c.points>0&&c.mobileKey===C.normalizeSaudiMobile(c.mobile)&&c.loyaltyMember)&&demo.suppliers.length>=3&&demo.purchases.length>=3);
+assert.strictEqual(new Set(demo.customers.map(c=>c.mobileKey)).size,demo.customers.length);
+assert.ok(demo.invoices.filter(i=>i.customerId).every(i=>i.customerMobileKey===demo.customers.find(c=>c.id===i.customerId).mobileKey));
 assert.ok(demo.shifts.some(s=>s.status==='open')&&demo.shifts.some(s=>s.status==='closed'));
 assert.ok(demo.invoices.some(i=>i.payment==='نقدي')&&demo.invoices.some(i=>i.payment==='شبكة')&&demo.invoices.some(i=>i.payment==='آجل')&&demo.invoices.some(i=>i.status==='returned'));
 assert.ok(demo.serviceOrders.some(o=>o.type==='تركيب')&&demo.serviceOrders.some(o=>o.type==='صيانة')&&demo.serviceOrders.some(o=>o.type==='ضمان'));

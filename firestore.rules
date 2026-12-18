@@ -18,8 +18,19 @@ service cloud.firestore {
         allow write: if isPlatformOwner() || (signedIn() && uid == request.auth.uid);
         allow delete: if false;
       }
+      // رقم الجوال السعودي الموحّد (+9665xxxxxxxx) هو المفتاح الأساسي للعميل:
+      // معرّف مستند العميل نفسه هو mobileKey، فلا يتكرر العميل داخل المتجر.
+      match /customers/{mobileKey} {
+        allow read: if memberOf(tenantId);
+        allow create, update: if memberOf(tenantId)
+          && request.resource.data.tenantId == tenantId
+          && request.resource.data.mobileKey == mobileKey
+          && request.resource.data.mobile == mobileKey
+          && mobileKey.matches('^\\+9665[0-9]{8}$');
+        allow delete: if false;
+      }
       match /{collection}/{doc} {
-        allow read, create, update: if memberOf(tenantId);
+        allow read, create, update: if memberOf(tenantId) && collection != 'customers';
         allow delete: if false;
       }
     }
