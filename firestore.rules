@@ -1,0 +1,33 @@
+rules_version = '2';
+// متجري المتكامل — قواعد جاهزة للنشر عند ربط Firebase Spark أو النقل المدفوع لاحقًا
+// العزل: كل منشأة (tenant) يراها أعضاؤها فقط، ومالك المنصة يدير الاشتراكات دون بيانات مالية
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isPlatformOwner() { return signedIn() && request.auth.token.email == 'halshuhiyb@gmail.com'; }
+    function memberOf(tenantId) {
+      return signedIn() && exists(/databases/$(database)/documents/tenants/$(tenantId)/members/$(request.auth.uid));
+    }
+    match /tenants/{tenantId} {
+      allow read: if memberOf(tenantId) || isPlatformOwner();
+      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
+      allow update: if memberOf(tenantId) || isPlatformOwner();
+      allow delete: if false;
+      match /members/{uid} {
+        allow read: if memberOf(tenantId) || isPlatformOwner();
+        allow write: if isPlatformOwner() || (signedIn() && uid == request.auth.uid);
+        allow delete: if false;
+      }
+      match /{collection}/{doc} {
+        allow read, create, update: if memberOf(tenantId);
+        allow delete: if false;
+      }
+    }
+    match /coupons/{doc} {
+      allow read: if signedIn();
+      allow write: if isPlatformOwner();
+      allow delete: if false;
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}

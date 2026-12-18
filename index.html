@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>متجري المتكامل — إدارة المحلات التجارية</title>
+<meta name="description" content="نظام عربي لإدارة المحلات: فروع ومستودعات ونقطة بيع وصيانة وضمان وولاء ورواتب وتقارير">
+<style>
+:root{--bg:#f7f3ea;--card:#fffdf8;--ink:#173f3a;--muted:#5d7a74;--brand:#0e7c6f;--brand2:#e8a13a;--line:#dfe8dd;--soft:#eaf4f0;--danger:#b3402e;--ok:#1d7a4f}
+body[data-theme=mint]{--bg:#eef7f0;--card:#fbfffb;--ink:#17452f;--brand:#1d8a5a;--brand2:#d99a2b;--soft:#e2f2e7;--line:#d3e8d8}
+body[data-theme=sky]{--bg:#eef4fb;--card:#fbfdff;--ink:#173a5e;--brand:#1d6fb8;--brand2:#e08a2e;--soft:#e3eef9;--line:#d5e3f2}
+body[data-theme=sand]{--bg:#faf1e3;--card:#fffaf2;--ink:#5a3d16;--brand:#b06f14;--brand2:#0e7c6f;--soft:#f6e8d2;--line:#ecdcc0}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,"Segoe UI",Tahoma,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:17px;line-height:1.65}
+header{position:sticky;top:0;z-index:20;background:var(--card);border-bottom:1px solid var(--line);padding:10px 18px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.logo{font-size:24px;font-weight:800;color:var(--brand)}.logo small{display:block;font-size:12px;color:var(--muted);font-weight:600}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin-inline-start:auto}
+button,.btn{background:var(--brand);color:#fff;border:0;border-radius:12px;padding:10px 18px;font-size:16px;cursor:pointer;font-family:inherit;text-decoration:none;display:inline-block}
+button.ghost,.btn.ghost{background:var(--soft);color:var(--ink);border:1px solid var(--line)}
+button.warn{background:var(--brand2)}button.danger{background:var(--danger)}button:disabled{opacity:.55;cursor:not-allowed}
+main{max-width:1180px;margin:auto;padding:22px 16px 60px}
+.hero{background:linear-gradient(135deg,var(--soft),var(--card));border:1px solid var(--line);border-radius:24px;padding:34px 26px;text-align:center}
+.hero h1{font-size:38px;margin:6px 0}.hero p{color:var(--muted);max-width:760px;margin:8px auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin:18px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
+.card h3{margin-top:0;color:var(--brand)}.kpi{font-size:30px;font-weight:800}
+input,select,textarea{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:12px;font-size:16px;font-family:inherit;background:#fff;color:var(--ink);margin:4px 0 12px}
+label{font-weight:700;font-size:15px}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:0 16px}
+table{width:100%;border-collapse:collapse;background:var(--card)}th,td{border-bottom:1px solid var(--line);padding:9px;text-align:right;vertical-align:top}th{background:var(--soft)}
+.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:14px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.tabs button{background:var(--soft);color:var(--ink);border:1px solid var(--line)}.tabs button.on{background:var(--brand);color:#fff}
+.badge{display:inline-block;background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:2px 12px;font-size:14px}
+.badge.bad{background:#fbe9e4;color:var(--danger)}.badge.good{background:#e4f4ea;color:var(--ok)}.badge.soon{background:#fdf0d8;color:#8a5a00}
+.notice{background:#fdf6e0;border:1px solid #ecd9a0;border-radius:14px;padding:14px 18px;margin:14px 0}
+.empty{text-align:center;color:var(--muted);padding:28px;border:1px dashed var(--line);border-radius:14px;background:var(--card)}
+.pw{position:relative}.pw input{padding-inline-start:52px}.pw button{position:absolute;inset-inline-start:6px;top:6px;padding:5px 10px;background:var(--soft);color:var(--ink)}
+dialog{border:1px solid var(--line);border-radius:18px;padding:22px;max-width:480px;width:92%;background:var(--card);color:var(--ink)}
+.toast{position:fixed;bottom:20px;inset-inline-start:50%;transform:translateX(50%);background:var(--ink);color:#fff;padding:12px 22px;border-radius:14px;z-index:50;display:none;max-width:92%}
+.price{font-size:32px;font-weight:800;color:var(--brand)}s{color:var(--muted)}
+footer{text-align:center;color:var(--muted);padding:26px}
+@media(max-width:640px){.hero h1{font-size:28px}header{justify-content:center;text-align:center}nav{margin:0;justify-content:center}body{font-size:16px}}
+@media print{header,nav,.no-print{display:none!important}body{background:#fff}}
+</style>
+</head>
+<body data-theme="beige">
+<header>
+  <div class="logo">🏪 متجري المتكامل<small>إدارة محلات تجارية · إصدار <span id="ver">1.2.0</span></small></div>
+  <nav id="topnav"></nav>
+</header>
+<main id="app" aria-live="polite"></main>
+<footer>متجري المتكامل — نسخة تجريبية محلية أولًا بصفر تكلفة · ليست فوترة معتمدة من هيئة الزكاة والضريبة والجمارك بعد</footer>
+<dialog id="dlg"></dialog><div class="toast" id="toast"></div>
+<script src="core.js?v=110"></script>
+<script src="app.js?v=110"></script>
+</body>
+</html>
