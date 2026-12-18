@@ -32,7 +32,7 @@ let parsed=C.parseCsv('الاسم,الباركود,السعر\n"منتج, خاص
 assert.strictEqual(parsed.length,3); assert.strictEqual(parsed[1][0],'منتج, خاص');
 assert.strictEqual(C.csvCell('=SUM(A1)'),'\"\'=SUM(A1)\"');
 assert.strictEqual(C.planLimit('growth','branches'),3); assert.strictEqual(C.planLimit('free','products'),100);
-assert.strictEqual(C.VERSION,'1.4.0');
+assert.strictEqual(C.VERSION,'1.4.1');
 console.log('ALL RETAIL CORE TESTS PASSED');
 // قالب Excel الحقيقي مضمّن وقابل للاستيراد XLSX
 const fs=require('fs'), vm=require('vm'), ctx={window:{}}; vm.createContext(ctx);

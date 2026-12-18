@@ -52,6 +52,20 @@
     return { key: days <= 3 ? 'ending' : 'active', days, expired: false };
   }
   function loyaltyEarn(total, rate) { return Math.floor((Number(total) || 0) * (Number(rate) || 0) / 100); }
+  function loyaltyReturnAdjustment(invoice, fallbackRate) {
+    invoice = invoice || {};
+    const redeemed = Math.max(0, Number(invoice.loyaltyRedeemed != null ? invoice.loyaltyRedeemed : invoice.loyalty) || 0);
+    const earned = invoice.loyaltyEarned != null
+      ? Math.max(0, Number(invoice.loyaltyEarned) || 0)
+      : loyaltyEarn(invoice.total, invoice.loyaltyRate != null ? invoice.loyaltyRate : fallbackRate);
+    return { redeemed, earned, net: redeemed - earned };
+  }
+  function reverseLoyaltyOnReturn(customer, invoice, fallbackRate) {
+    if (!customer) return null;
+    const adj = loyaltyReturnAdjustment(invoice, fallbackRate);
+    customer.points = Math.max(0, (Number(customer.points) || 0) + adj.net);
+    return adj;
+  }
   function tenantRows(rows, tenantId) { return (rows || []).filter(r => r.tenantId === tenantId); }
   function margin(price, cost) { price = Number(price) || 0; cost = Number(cost) || 0; return { profit: R2(price - cost), pct: price ? R2((price - cost) / price * 100) : 0 }; }
   function validMobile(m) { const d = String(m || '').replace(/[\s-]/g, '').replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)); return /^(\+9665\d{8}|05\d{8})$/.test(d); }
@@ -103,7 +117,7 @@
     function invoice(n,customer,payment,lines,opt){
       opt=opt||{}; const totals=invoiceTotals(lines,{discount:opt.discount||0,loyaltyRedeem:opt.loyalty||0,taxRate:15});
       return {...base,id:'demo_invoice_'+n,number:'DEMO-INV-'+(1000+n),branch:branches[0].name,warehouseId:warehouses[0].id,
-        customerId:customer?customer.id:'',customerName:customer?customer.name:'',payment,lines,...totals,status:opt.status||'sold',shiftId:opt.shiftId||shifts[0].id,at:d(opt.days||-1)};
+        customerId:customer?customer.id:'',customerName:customer?customer.name:'',payment,lines,...totals,loyaltyRedeemed:totals.loyalty,loyaltyEarned:customer?loyaltyEarn(totals.total,2):0,loyaltyRate:2,status:opt.status||'sold',shiftId:opt.shiftId||shifts[0].id,at:d(opt.days||-1)};
     }
     const line=(i,qty)=>({productId:products[i].id,name:products[i].name,price:products[i].price,cost:products[i].cost,qty});
     const invoices=[
@@ -150,6 +164,6 @@
       user:{id:DEMO.userId,tenantId:T,username:DEMO.username,mobile:'0500000000',email:DEMO.email,role:'owner',demo:true},
       branches,warehouses,products,stockMoves,customers,suppliers,invoices,purchases,expenses,incomes,serviceOrders,warranties,offers,documents,employees,attendance,leaves,shifts,messages,audit};
   }
-  const api = { DEMO, buildDemoData, csvCell, parseCsv, planLimit, R2, uid, PLANS, plan, invoiceTotals, stockOf, payroll, expiryStatus, applyCoupon, loyaltyEarn, tenantRows, margin, trialStatus, validMobile, validPassword, VERSION: '1.4.0' };
+  const api = { DEMO, buildDemoData, csvCell, parseCsv, planLimit, R2, uid, PLANS, plan, invoiceTotals, stockOf, payroll, expiryStatus, applyCoupon, loyaltyEarn, loyaltyReturnAdjustment, reverseLoyaltyOnReturn, tenantRows, margin, trialStatus, validMobile, validPassword, VERSION: '1.4.1' };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else g.RetailCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

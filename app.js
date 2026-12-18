@@ -401,17 +401,23 @@ function checkout(btn){ if(guardWrite()) return; if(!cart.length) return toast('
     if(l.qty>avail) return toast('مخزون «'+l.name+'» في المستودع المختار '+avail+' فقط، عدّل الكمية أو بدّل المستودع'); }
   const loy=Math.min(Number($('#pos_loy').value)||0, cust?(cust.points||0):0);
   const totals=C.invoiceTotals(cart,{discount:Number($('#pos_disc').value)||0,loyaltyRedeem:loy,taxRate:t.taxRate});
+  const loyaltyEarned=cust?C.loyaltyEarn(totals.total,t.loyaltyRate):0;
   const inv={id:C.uid('inv'),tenantId:t.id,number:'INV-'+(1000+db.invoices.filter(i=>i.tenantId===t.id).length+1),branch:$('#pos_branch').value,warehouseId:$('#pos_wh').value,
-    customerId:custId,customerName:cust?cust.name:'',payment:$('#pos_pay').value,lines:JSON.parse(JSON.stringify(cart)),...totals,status:'sold',
+    customerId:custId,customerName:cust?cust.name:'',payment:$('#pos_pay').value,lines:JSON.parse(JSON.stringify(cart)),...totals,loyaltyRedeemed:totals.loyalty,loyaltyEarned,loyaltyRate:t.loyaltyRate,status:'sold',
     shiftId:openShift()?.id||'',at:new Date().toISOString(),archived:false};
   cart.forEach(l=>db.stockMoves.push({id:C.uid('sm'),tenantId:t.id,productId:l.productId,warehouseId:inv.warehouseId,qty:-l.qty,type:'بيع '+inv.number,at:inv.at,archived:false}));
-  if(cust){ cust.points=Math.max(0,(cust.points||0)-loy)+C.loyaltyEarn(totals.total,t.loyaltyRate); }
+  if(cust){ cust.points=Math.max(0,(cust.points||0)-totals.loyalty)+loyaltyEarned; }
   db.invoices.push(inv); audit('فاتورة '+inv.number); cart=[]; save(); toast('حُفظت الفاتورة '+inv.number+' بإجمالي '+money(inv.total)); render(); printInvoice(inv.id); }
 function returnInvoice(id){ if(guardWrite()) return; const inv=db.invoices.find(i=>i.id===id);
-  confirmDlg('مرتجع فاتورة '+inv.number,'يُرجع المخزون وتُلغى قيمة الفاتورة من المبيعات؟',()=>{
-    inv.status='returned';
-    inv.lines.forEach(l=>db.stockMoves.push({id:C.uid('sm'),tenantId:inv.tenantId,productId:l.productId,warehouseId:inv.warehouseId,qty:l.qty,type:'مرتجع '+inv.number,at:new Date().toISOString(),archived:false}));
-    audit('مرتجع '+inv.number); save(); toast('سُجل المرتجع وأُعيد المخزون'); render(); }); }
+  if(!inv||inv.status==='returned') return toast('الفاتورة مرتجعة أصلًا');
+  confirmDlg('مرتجع فاتورة '+inv.number,'يُرجع المخزون وتُلغى قيمة الفاتورة من المبيعات، وتُعاد النقاط المستبدلة وتُخصم النقاط المكتسبة منها؟',()=>{
+    if(inv.status==='returned') return;
+    inv.status='returned'; inv.returnedAt=new Date().toISOString();
+    inv.lines.forEach(l=>db.stockMoves.push({id:C.uid('sm'),tenantId:inv.tenantId,productId:l.productId,warehouseId:inv.warehouseId,qty:l.qty,type:'مرتجع '+inv.number,at:inv.returnedAt,archived:false}));
+    const cust=inv.customerId?db.customers.find(c=>c.id===inv.customerId&&c.tenantId===inv.tenantId):null;
+    const adj=cust?C.reverseLoyaltyOnReturn(cust,inv,myTenant()?.loyaltyRate):null;
+    audit('مرتجع '+inv.number); save();
+    toast(adj?('سُجل المرتجع وأُعيد المخزون، وعُكست نقاط الولاء: أُعيدت '+adj.redeemed+' وخُصمت '+adj.earned+' مكتسبة'):'سُجل المرتجع وأُعيد المخزون'); render(); }); }
 function printInvoice(id){ const i=db.invoices.find(x=>x.id===id), t=myTenant();
   const w=window.open('','_blank'); if(!w) return toast('اسمح بالنوافذ المنبثقة للطباعة');
   w.document.write(`<html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${i.number}</title><style>body{font-family:Tahoma}table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:6px}</style></head><body>

@@ -9,13 +9,19 @@ const lines=[{productId:prod.id,name:prod.name,price:prod.price,cost:prod.cost,q
 const totals=C.invoiceTotals(lines,{discount:20,loyaltyRedeem:30,taxRate:d.tenant.taxRate});
 assert.strictEqual(totals.subtotal,398); assert.strictEqual(totals.taxable,348); assert.strictEqual(totals.total,400.2);
 d.stockMoves.push({id:'demo_test_sale',tenantId:d.tenant.id,productId:prod.id,warehouseId:wh.id,qty:-2,type:'بيع اختبار',archived:false,demo:true});
-cust.points=Math.max(0,cust.points-30)+C.loyaltyEarn(totals.total,d.tenant.loyaltyRate);
+const loyaltyEarned=C.loyaltyEarn(totals.total,d.tenant.loyaltyRate);
+cust.points=Math.max(0,cust.points-totals.loyalty)+loyaltyEarned;
 assert.strictEqual(C.stockOf(d.stockMoves,prod.id,wh.id),stockBefore-2);
-assert.strictEqual(cust.points,pointsBefore-30+8);
-const inv={id:'demo_test_invoice',tenantId:d.tenant.id,number:'DEMO-TEST',payment:'نقدي',lines,...totals,status:'sold',shiftId:shift.id,archived:false,demo:true};
+assert.strictEqual(pointsBefore,180); assert.strictEqual(loyaltyEarned,8); assert.strictEqual(cust.points,158);
+const inv={id:'demo_test_invoice',tenantId:d.tenant.id,number:'DEMO-TEST',customerId:cust.id,payment:'نقدي',lines,...totals,loyaltyRedeemed:totals.loyalty,loyaltyEarned,loyaltyRate:d.tenant.loyaltyRate,status:'sold',shiftId:shift.id,archived:false,demo:true};
 d.invoices.push(inv);
-// إرجاع يعيد المخزون ويخرج الفاتورة من المبيعات
+// إرجاع يعيد المخزون ويخرج الفاتورة من المبيعات ويعكس نقاط الولاء
+const salesWithTest=d.invoices.filter(i=>i.status!=='returned').reduce((s,i)=>s+i.total,0);
 inv.status='returned';
+const adj=C.reverseLoyaltyOnReturn(cust,inv,d.tenant.loyaltyRate);
+assert.deepStrictEqual(adj,{redeemed:30,earned:8,net:22});
+assert.strictEqual(cust.points,180);
+assert.strictEqual(d.invoices.filter(i=>i.status!=='returned').reduce((s,i)=>s+i.total,0),Math.round((salesWithTest-400.2)*100)/100);
 d.stockMoves.push({id:'demo_test_return',tenantId:d.tenant.id,productId:prod.id,warehouseId:wh.id,qty:2,type:'مرتجع اختبار',archived:false,demo:true});
 assert.strictEqual(C.stockOf(d.stockMoves,prod.id,wh.id),stockBefore);
 // كاشير: نقد متوقع من وردية مفتوحة وفواتير نقدية غير مرتجعة
@@ -34,5 +40,5 @@ let fresh=C.buildDemoData('2026-12-18T09:00:00Z');
 assert.strictEqual(fresh.products.length,12); assert.strictEqual(new Set(fresh.products.map(p=>p.barcode)).size,12);
 assert.strictEqual(fresh.invoices.length,4);
 const app=fs.readFileSync(__dirname+'/../app.js','utf8');
-for(const needle of ['enterDemo()','seedDemo','resetDemo','demo@retail-manager.test','وضع تجريبي للاختبار فقط','جولة اختبار سريعة']) assert.ok(app.includes(needle),needle);
+for(const needle of ['enterDemo()','seedDemo','resetDemo','demo@retail-manager.test','وضع تجريبي للاختبار فقط','جولة اختبار سريعة','reverseLoyaltyOnReturn','loyaltyEarned']) assert.ok(app.includes(needle),needle);
 console.log('RETAIL DEMO FLOW TESTS PASSED', {sales,profit,payrollTotal,points:cust.points});
