@@ -34,7 +34,7 @@ let parsed=C.parseCsv('الاسم,الباركود,السعر\n"منتج, خاص
 assert.strictEqual(parsed.length,3); assert.strictEqual(parsed[1][0],'منتج, خاص');
 assert.strictEqual(C.csvCell('=SUM(A1)'),'\"\'=SUM(A1)\"');
 assert.strictEqual(C.planLimit('growth','branches'),3); assert.strictEqual(C.planLimit('free','products'),100);
-assert.strictEqual(C.VERSION,'1.8.0');
+assert.strictEqual(C.VERSION,'1.9.0');
 
 // الجوال مفتاح أساسي موحّد: صيغ متعددة لعميل واحد، وموافقة قبل الحفظ
 assert.strictEqual(C.normalizeSaudiMobile('0500000011'),'+966500000011');

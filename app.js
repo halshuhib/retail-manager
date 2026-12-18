@@ -6,7 +6,10 @@ const COLS = ['branches','warehouses','products','stockMoves','customers','suppl
 let db = load(), session = loadSession(), view = 'home', tab = 'dashboard', cart = [], appliedCoupon = null;
 let posCustomerId = '', posMobileInput = '', posCustomerNameInput = '', posLoyaltyState = {status:'idle'};
 function normalizeCustomerRecords(){ let changed=false; (db.customers||[]).forEach(c=>{ const key=C.customerMobileKey(c.mobileKey||c.mobile); if(key&&(c.mobile!==key||c.mobileKey!==key)){c.mobile=key;c.mobileKey=key;changed=true;} }); (db.invoices||[]).forEach(i=>{ if(i.customerId&&!i.customerMobileKey){ const c=(db.customers||[]).find(x=>x.id===i.customerId&&x.tenantId===i.tenantId); if(c&&c.mobileKey){i.customerMobile=c.mobileKey;i.customerMobileKey=c.mobileKey;changed=true;} } }); if(changed) save(); }
-normalizeCustomerRecords();
+normalizeCustomerRecords(); normalizeSubscriptionOwners(); normalizeSession();
+function normalizeSubscriptionOwners(){ let changed=false; (db.tenants||[]).forEach(t=>{ let owner=(db.users||[]).find(u=>u.id===t.subscriptionOwnerUserId&&u.tenantId===t.id)||(db.users||[]).find(u=>u.tenantId===t.id&&u.role==='store_owner'&&u.subscriptionOwner)||(db.users||[]).find(u=>u.tenantId===t.id&&u.role==='store_owner'); if(owner){ if(t.subscriptionOwnerUserId!==owner.id){t.subscriptionOwnerUserId=owner.id;changed=true;} if(owner.subscriptionOwner!==true){owner.subscriptionOwner=true;changed=true;} } }); if(changed) save(); }
+function normalizeSession(){ if(session&&session.userId&&!session.kind){ const u=db.users.find(x=>x.id===session.userId); session=u?{kind:'system',tenantId:u.tenantId,subscriptionUserId:(db.tenants.find(t=>t.id===u.tenantId)||{}).subscriptionOwnerUserId||'',userId:u.id}:null; if(session) localStorage.setItem(SES_KEY,JSON.stringify(session)); else localStorage.removeItem(SES_KEY); } }
+function saveSession(){ if(session) localStorage.setItem(SES_KEY,JSON.stringify(session)); else localStorage.removeItem(SES_KEY); }
 function loadSession(){ try{ return JSON.parse(localStorage.getItem(SES_KEY) || 'null'); }catch(e){ localStorage.removeItem(SES_KEY); return null; } }
 function blankDb(){ const d={users:[],tenants:[],coupons:[],ownerHash:null}; COLS.forEach(c=>d[c]=[]); return d; }
 function load(){ try{ const d=JSON.parse(localStorage.getItem(DB_KEY)); if(d&&d.users) return Object.assign(blankDb(),d);}catch(e){} return blankDb(); }
@@ -15,8 +18,10 @@ function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&
 function money(n){ return (Number(n)||0).toLocaleString('ar-SA',{minimumFractionDigits:2,maximumFractionDigits:2})+' ر.س'; }
 function toast(m){ const t=$('#toast'); t.textContent=m; t.style.display='block'; setTimeout(()=>t.style.display='none',4200); }
 async function hash(text){ const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('retail::'+text)); return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''); }
-function me(){ return session&&session.userId?db.users.find(u=>u.id===session.userId):null; }
-function myTenant(){ const u=me(); return u?db.tenants.find(t=>t.id===u.tenantId):null; }
+function me(){ return session&&session.kind==='system'&&session.userId?db.users.find(u=>u.id===session.userId&&u.tenantId===session.tenantId&&C.canSystemLogin(u,session.tenantId)):null; }
+function subscriptionUser(){ return session&&(session.kind==='subscription'||session.kind==='system')?db.users.find(u=>u.id===session.subscriptionUserId&&u.tenantId===session.tenantId):null; }
+function subscriptionTenant(){ const u=subscriptionUser(); const t=session?db.tenants.find(x=>x.id===session.tenantId):null; return u&&t&&C.canSubscriptionLogin(u,t)?t:null; }
+function myTenant(){ return subscriptionTenant(); }
 function isOwner(){ return !!(session&&session.owner); }
 function rows(col){ const t=myTenant(); return t?C.tenantRows(db[col],t.id):[]; }
 function audit(action){ const t=myTenant(),u=me(); if(t) db.audit.push({id:C.uid('a'),tenantId:t.id,action,by:u?.username||'',role:u?.role||'',roleName:u?C.roleName(u.role):'',branch:u?.branch||'',at:new Date().toISOString()}); }
@@ -26,22 +31,25 @@ function confirmDlg(title,body,onYes){ const d=$('#dlg'); d.innerHTML=`<h3>${esc
 function setTheme(t){ document.body.dataset.theme=t; localStorage.setItem('retail_theme',t); }
 setTheme(localStorage.getItem('retail_theme')||'beige');
 function themeBtn(){ return `<select aria-label="الثيم" onchange="setTheme(this.value)" style="width:auto;margin:0;padding:8px">${[['beige','بيج تركوازي'],['mint','أخضر نعناعي'],['sky','سماوي'],['sand','رملي']].map(([v,n])=>`<option value="${v}" ${document.body.dataset.theme===v?'selected':''}>${n}</option>`).join('')}</select>`; }
-function nav(){ const u=me();
+function nav(){ const u=me(), su=subscriptionUser(), t=subscriptionTenant();
   $('#topnav').innerHTML = isOwner()
     ? `<span class="badge good">مالك المنصة</span>${themeBtn()}<button class="ghost" onclick="go('owner')">لوحة المالك</button><button onclick="logout()">خروج</button>`
-    : u ? `<span class="badge good">مرحبًا ${esc(u.username)}</span>${themeBtn()}<button class="ghost" onclick="go('app')">محلي</button><button onclick="logout()">خروج</button>`
-    : `${themeBtn()}<button class="ghost" onclick="go('home')">الرئيسية</button><button class="ghost" onclick="go('plans')">الباقات والاشتراك</button><button class="ghost" onclick="go('login')">دخول</button><button class="ghost" onclick="enterDemo()">دخول المتجر التجريبي</button><button onclick="go('register')">ابدأ مجانًا</button>`;
+    : u ? `<span class="badge good">دخول النظام · ${esc(u.username)} · ${C.roleName(u.role)}</span>${themeBtn()}<button class="ghost" onclick="go('app')">نظام المتجر</button><button class="ghost" onclick="switchSystemUser()">تبديل المختص</button><button class="ghost" onclick="go('subscription')">حساب الاشتراك</button><button onclick="logout()">خروج الاشتراك</button>`
+    : t ? `<span class="badge good">دخول الاشتراك · ${esc(su.username)}</span>${themeBtn()}<button class="ghost" onclick="go('subscription')">حساب الاشتراك</button><button onclick="go('systemLogin')">دخول النظام</button><button class="ghost" onclick="logout()">خروج الاشتراك</button>`
+    : `${themeBtn()}<button class="ghost" onclick="go('home')">الرئيسية</button><button class="ghost" onclick="go('plans')">الباقات والاشتراك</button><button class="ghost" onclick="go('login')">دخول الاشتراك</button><button class="ghost" onclick="enterDemo()">المتجر التجريبي</button><button onclick="go('register')">ابدأ مجانًا</button>`;
 }
 function go(v){ view=v; render(); window.scrollTo(0,0); }
-function logout(){ confirmDlg('تسجيل الخروج','هل تريد الخروج من حسابك؟',()=>{session=null;localStorage.removeItem(SES_KEY);cart=[];posCustomerId='';posMobileInput='';posCustomerNameInput='';posLoyaltyState={status:'idle'};go('home');}); }
-function render(){ try{ if(session&&session.userId&&!me()){ session=null; localStorage.removeItem(SES_KEY); view='home'; } nav(); ({home:viewHome,plans:viewPlans,register:viewRegister,login:viewLogin,owner:viewOwner,app:viewApp}[view]||viewHome)(); }catch(e){ console.error(e); view='home'; try{nav();}catch(_){} $('#app').innerHTML=`<section class="hero"><h1>محلك كاملًا في مكان واحد</h1><p>حدث خطأ في بيانات محلية قديمة، لكن يمكنك البدء الآن بأمان.</p><div class="notice">لن تُحذف بياناتك تلقائيًا. جرّب الصفحة الرئيسية أو المتجر التجريبي، وإن استمر الخطأ استخدم إعادة الضبط الآمنة للجلسة فقط.</div><p><button onclick="view='home';render()">الصفحة الرئيسية</button> <button class="ghost" onclick="enterDemo()">دخول المتجر التجريبي</button> <button class="ghost" onclick="go('register')">الاشتراك</button> <button class="warn" onclick="localStorage.removeItem('${SES_KEY}');session=null;view='home';render()">إعادة ضبط الجلسة</button></p></section>`; } }
+function clearWorkState(){ cart=[];posCustomerId='';posMobileInput='';posCustomerNameInput='';posLoyaltyState={status:'idle'}; }
+function logout(){ confirmDlg('تسجيل خروج الاشتراك','سيُغلق دخول الاشتراك ودخول النظام معًا. متابعة؟',()=>{session=null;saveSession();clearWorkState();go('home');}); }
+function switchSystemUser(){ if(!subscriptionTenant()) return go('login'); confirmDlg('تبديل المختص','سيُغلق دخول المختص الحالي فقط ويبقى دخول اشتراك مالك المتجر مفتوحًا ليدخل مختص آخر بحسابه. متابعة؟',()=>{session={kind:'subscription',tenantId:session.tenantId,subscriptionUserId:session.subscriptionUserId};saveSession();clearWorkState();go('systemLogin');}); }
+function render(){ try{ if(session&&session.kind==='system'&&!me()){ session=subscriptionTenant()?{kind:'subscription',tenantId:session.tenantId,subscriptionUserId:session.subscriptionUserId}:null; saveSession(); view=session?'systemLogin':'home'; } if(session&&(session.kind==='subscription'||session.kind==='system')&&!subscriptionTenant()){ session=null; saveSession(); view='home'; } nav(); ({home:viewHome,plans:viewPlans,register:viewRegister,login:viewLogin,subscription:viewSubscription,systemLogin:viewSystemLogin,owner:viewOwner,app:viewApp}[view]||viewHome)(); }catch(e){ console.error(e); view='home'; try{nav();}catch(_){} $('#app').innerHTML=`<section class="hero"><h1>محلك كاملًا في مكان واحد</h1><p>حدث خطأ في بيانات محلية قديمة، لكن يمكنك البدء الآن بأمان.</p><div class="notice">لن تُحذف بياناتك تلقائيًا. جرّب الصفحة الرئيسية أو المتجر التجريبي، وإن استمر الخطأ استخدم إعادة الضبط الآمنة للجلسة فقط.</div><p><button onclick="view='home';render()">الصفحة الرئيسية</button> <button class="ghost" onclick="enterDemo()">دخول المتجر التجريبي</button> <button class="ghost" onclick="go('register')">الاشتراك</button> <button class="warn" onclick="localStorage.removeItem('${SES_KEY}');session=null;view='home';render()">إعادة ضبط الجلسة</button></p></section>`; } }
 
 /* ---------- الصفحة الرئيسية والخدمات المجانية ---------- */
 function viewHome(){ $('#app').innerHTML=`
 <section class="hero"><h1>محلك كاملًا في مكان واحد</h1>
 <p>فروع ومستودعات ونقطة بيع ومخزون وصيانة وتركيبات وضمان وولاء وعروض وعمال ورواتب وسجلات وتقارير — بالعربية وببساطة، دون خبرة تقنية.</p>
 <p><span class="badge good">تجربة مجانية 14 يومًا كاملة</span></p><p><button onclick="go('register')">ابدأ مجانًا</button> <button class="ghost" onclick="enterDemo()">جرّب متجرًا جاهزًا بالمنتجات</button> <button class="ghost" onclick="go('plans')">شاهد الباقات</button></p>
-<div class="notice"><b>حساب تجريبي جاهز للاختبار فقط:</b> منتجات ومخزون وعملاء ولاء وكاشير ووردية ومبيعات ومرتجع وصيانة ورواتب ومالية. بياناته موسومة ومعزولة ولا تختلط بمتجر حقيقي. الدخول بضغطة واحدة كمالك تجريبي، أو جرّب حسابات الأدوار بنفس كلمة المرور <b>Demo1234</b>: كبير المحاسبين <b>chief@retail-manager.test</b>، المحاسب <b>accountant@retail-manager.test</b>، الكاشير <b>cashier@retail-manager.test</b>، الفني <b>technician@retail-manager.test</b>.</div>
+<div class="notice"><b>حساب تجريبي جاهز للاختبار فقط:</b> منتجات ومخزون وعملاء ولاء وكاشير ووردية ومبيعات ومرتجع وصيانة ورواتب ومالية. بياناته موسومة ومعزولة ولا تختلط بمتجر حقيقي. الدخول بضغطة واحدة إلى حساب اشتراك المالك التجريبي، ثم من «دخول النظام» جرّب حسابات الأدوار بنفس كلمة المرور <b>Demo1234</b>: كبير المحاسبين <b>chief@retail-manager.test</b>، المحاسب <b>accountant@retail-manager.test</b>، الكاشير <b>cashier@retail-manager.test</b>، الفني <b>technician@retail-manager.test</b>.</div>
 <div class="notice">نسخة تجريبية تعمل محليًا في متصفحك الآن بصفر تكلفة، وبمعمارية قابلة للنقل لاحقًا لقاعدة بيانات مدفوعة بعد الاشتراكات. سعر البيع شامل الضريبة وتُستخرج منه عند وجود رقم ضريبي صحيح، والفاتورة الضريبية المبسطة بشكلها ومحتواها وQR TLV، والضريبة إجبارية للمسجل ولا تُستخدم لغير المسجل؛ وليس هذا اعتمادًا أو ربطًا رسميًا مع هيئة الزكاة والضريبة والجمارك بعد، ولا بيع أو قبض قبل إعلان فتح الدفع.</div></section>
 <div class="grid">${[['🧾 نقطة بيع وورديات','بيع نقدي وشبكة وآجل ومرتجع وإقفال كاشير'],['📦 مخزون ومستودعات','باركود وتحويل وجرد وتنبيه نفاد'],['🔧 صيانة وضمان','أوامر عمل وفنيون وقطع وتركيبات'],['🎁 ولاء وعروض','نقاط وكوبونات وخصومات'],['👥 عمال ورواتب','حضور وإجازات ومسير رواتب'],['📊 تقارير','ربح ومبيعات وتصدير Excel وطباعة']].map(([t,d])=>`<div class="card"><h3>${t}</h3><p>${d}</p></div>`).join('')}</div>
 <h2>خدمات مجانية دون حساب</h2>
@@ -66,7 +74,7 @@ function viewPlans(){ $('#app').innerHTML=`<h1>الباقات والاشتراك
 let pickedPlan='free';
 function pickPlan(id){ pickedPlan=id; go('register'); }
 function pwField(id,label){ return `<label>${label}</label><div class="pw"><input id="${id}" type="password" autocomplete="new-password"><button type="button" aria-label="إظهار كلمة المرور" onclick="const i=document.getElementById('${id}');i.type=i.type==='password'?'text':'password'">👁</button></div>`; }
-function viewRegister(){ $('#app').innerHTML=`<h1>إنشاء اشتراك محل</h1>
+function viewRegister(){ $('#app').innerHTML=`<h1>إنشاء حساب اشتراك مالك المتجر</h1><div class="notice">هذا دخول اشتراك واحد لمالك المتجر لإدارة الباقة والترقية والتجديد والدعم وبيانات المنشأة. بعد إنشائه تنتقل لصفحة دخول النظام المستقلة، ويدخل كل مختص بحسابه وصلاحياته.</div>
 <div class="card"><div class="form-grid">
 <div><label>اسم المستخدم *</label><input id="r_user" autocomplete="off"></div>
 <div><label>رقم الجوال *</label><input id="r_mobile" placeholder="05xxxxxxxx" autocomplete="off"></div>
@@ -82,7 +90,7 @@ function viewRegister(){ $('#app').innerHTML=`<h1>إنشاء اشتراك محل
 <p><button class="ghost" onclick="applyCouponUI()">تطبيق الكود</button> <span id="coupon_msg" class="badge">بلا خصم</span></p>
 <label style="display:block"><input type="checkbox" id="r_promo" style="width:auto"> أوافق على الرسائل الترويجية (اختياري)</label>
 <label style="display:block"><input type="checkbox" id="r_privacy" style="width:auto"> أوافق على سياسة الخصوصية وأقل بيانات لازمة *</label>
-<p><button onclick="doRegister(this)">إنشاء الاشتراك والدخول</button></p>
+<p><button onclick="doRegister(this)">إنشاء حساب الاشتراك</button></p>
 <p>مالك المنصة لا يشترك ببريده؛ إن أراد الاستخدام اشترك ببريد منفصل وكود خصم ينشئه.</p></div>`; }
 function updCoupon(){ appliedCoupon=null; const m=$('#coupon_msg'); if(m){m.textContent='بلا خصم';m.className='badge';} }
 async function findCoupon(code){ if(!code) return null; const h=await hash('coupon:'+code.trim().toUpperCase()); return db.coupons.find(c=>c.hash===h&&!c.archived)||null; }
@@ -94,7 +102,7 @@ async function applyCouponUI(){ const code=$('#r_coupon').value.trim(); const m=
   m.textContent=`خصم ${c.percent}% — يصبح ${money(r.final)}`; m.className='badge good'; }
 async function doRegister(btn){ btn.disabled=true; btn.textContent='جارٍ الإنشاء…';
   const username=$('#r_user').value.trim(), mobile=$('#r_mobile').value.trim(), email=$('#r_email').value.trim().toLowerCase(), shop=$('#r_shop').value.trim(), pass=$('#r_pass').value, legalName=$('#r_legal').value.trim(), address=$('#r_address').value.trim(), commercialRegister=C.normalizeDigits($('#r_cr').value), vatNumber=C.normalizeDigits($('#r_vat').value);
-  const fail=m=>{toast(m);btn.disabled=false;btn.textContent='إنشاء الاشتراك والدخول';};
+  const fail=m=>{toast(m);btn.disabled=false;btn.textContent='إنشاء حساب الاشتراك';};
   if(!username||!shop) return fail('أدخل اسم المستخدم واسم المحل');
   if(!C.validMobile(mobile)) return fail('رقم الجوال غير صحيح، مثال 05xxxxxxxx');
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail('البريد الإلكتروني غير صحيح');
@@ -106,30 +114,57 @@ async function doRegister(btn){ btn.disabled=true; btn.textContent='جارٍ ا�
   if(!$('#r_privacy').checked) return fail('وافق على سياسة الخصوصية أولًا');
   if(db.users.some(u=>u.email===email)) return fail('هذا البريد مسجل؛ سجّل الدخول');
   const p=C.plan(pickedPlan), price=C.applyCoupon(p.price,appliedCoupon);
-  const freeByCoupon=p.price>0&&price.final===0; const tenant={id:C.uid('t'),shop,plan:p.id,status:(!p.price||price.final===0)?'active':'pending',paid:freeByCoupon,trialEndsAt:freeByCoupon?null:new Date(Date.now()+14*864e5).toISOString(),endsAt:p.days?new Date(Date.now()+p.days*864e5).toISOString().slice(0,10):null,createdAt:new Date().toISOString(),promo:$('#r_promo').checked,legalName:legalName||shop,address,commercialRegister,vatNumber,taxRate:C.effectiveTaxRate({vatNumber}),loyaltyRate:1};
-  const branchId=C.uid('b'), employeeId=C.uid('emp'); const user={id:C.uid('u'),tenantId:tenant.id,employeeId,username,mobile:C.normalizeSaudiMobile(mobile),email,passHash:await hash(pass),role:'store_owner',branchId,branch:'الفرع الرئيسي',archived:false};
+  const freeByCoupon=p.price>0&&price.final===0; const tenant={id:C.uid('t'),subscriptionOwnerUserId:'',shop,plan:p.id,status:(!p.price||price.final===0)?'active':'pending',paid:freeByCoupon,trialEndsAt:freeByCoupon?null:new Date(Date.now()+14*864e5).toISOString(),endsAt:p.days?new Date(Date.now()+p.days*864e5).toISOString().slice(0,10):null,createdAt:new Date().toISOString(),promo:$('#r_promo').checked,legalName:legalName||shop,address,commercialRegister,vatNumber,taxRate:C.effectiveTaxRate({vatNumber}),loyaltyRate:1};
+  const branchId=C.uid('b'), employeeId=C.uid('emp'); const user={id:C.uid('u'),tenantId:tenant.id,employeeId,username,mobile:C.normalizeSaudiMobile(mobile),email,passHash:await hash(pass),role:'store_owner',branchId,branch:'الفرع الرئيسي',archived:false,subscriptionOwner:true}; tenant.subscriptionOwnerUserId=user.id;
   db.tenants.push(tenant); db.users.push(user);
   db.branches.push({id:branchId,tenantId:tenant.id,name:'الفرع الرئيسي',city:'',address,commercialRegister,archived:false});
   db.employees.push({id:employeeId,tenantId:tenant.id,name:username,job:'مالك المتجر / المدير',role:'store_owner',branchId,branch:'الفرع الرئيسي',mobile:user.mobile,email,salary:0,allowances:0,archived:false});
   db.warehouses.push({id:C.uid('w'),tenantId:tenant.id,name:'المستودع الرئيسي',branch:'الفرع الرئيسي',archived:false});
-  save(); session={userId:user.id}; localStorage.setItem(SES_KEY,JSON.stringify(session)); tab='dashboard'; go('app');
+  save(); session={kind:'subscription',tenantId:tenant.id,subscriptionUserId:user.id}; saveSession(); go('subscription');
   toast(freeByCoupon?'أهلًا '+username+'، اشتراكك مجاني بالكود ومفعّل':'أهلًا '+username+'، بدأت تجربتك المجانية 14 يومًا كاملة'); }
-function viewLogin(){ $('#app').innerHTML=`<h1>تسجيل الدخول</h1><div class="card" style="max-width:560px">
-<label>البريد الإلكتروني</label><input id="l_email" type="email" autocomplete="off">${pwField('l_pass','كلمة المرور')}
-<p><button onclick="doLogin(this)">دخول</button> <button class="ghost" onclick="go('register')">اشتراك جديد</button> <button class="ghost" onclick="enterDemo()">دخول المتجر التجريبي</button></p>
-<p><span class="badge soon">للاختبار فقط</span> demo@retail-manager.test · Demo1234</p>
-<p style="color:var(--muted)">دخول مالك المنصة ببريده الرسمي يقوده للوحة المالك فقط، لا لمساحة مشترك. ${db.ownerHash?'':'أول دخول للمالك على هذا الجهاز يضبط كلمة مروره.'}</p></div>`; }
+function viewLogin(){ $('#app').innerHTML=`<h1>دخول اشتراك مالك المتجر</h1><div class="card" style="max-width:560px">
+<div class="notice"><b>المرحلة الأولى:</b> دخول واحد لمالك المتجر إلى حساب الاشتراك لإدارة الباقة والترقية والتجديد والدعم وبيانات المنشأة. الموظفون لا يدخلون من هنا؛ بعد دخول المالك توجد صفحة «دخول النظام» المستقلة ليدخل كل مختص بحسابه حسب اختصاصه.</div>
+<label>بريد مالك المتجر</label><input id="l_email" type="email" autocomplete="off">${pwField('l_pass','كلمة مرور حساب الاشتراك')}
+<p><button onclick="doLogin(this)">دخول حساب الاشتراك</button> <button class="ghost" onclick="go('register')">اشتراك جديد</button> <button class="ghost" onclick="enterDemo()">المتجر التجريبي</button></p>
+<p><span class="badge soon">للاختبار فقط</span> حساب اشتراك المالك التجريبي demo@retail-manager.test · Demo1234</p>
+<p style="color:var(--muted)">دخول مالك المنصة ببريده الرسمي يقوده للوحة المالك فقط، لا لحساب اشتراك متجر ولا لنظام مشترك. ${db.ownerHash?'':'أول دخول لمالك المنصة على هذا الجهاز يضبط كلمة مروره.'}</p></div>`; }
 async function doLogin(btn){ btn.disabled=true; btn.textContent='جارٍ الدخول…';
-  const email=$('#l_email').value.trim().toLowerCase(), pass=$('#l_pass').value, fail=m=>{toast(m);btn.disabled=false;btn.textContent='دخول';};
+  const email=$('#l_email').value.trim().toLowerCase(), pass=$('#l_pass').value, fail=m=>{toast(m);btn.disabled=false;btn.textContent='دخول حساب الاشتراك';};
   if(email===OWNER_EMAIL){ const h=await hash('owner:'+pass);
-    if(!db.ownerHash){ if(!C.validPassword(pass)) return fail('اضبط كلمة مرور مالك 8 أحرف على الأقل وفيها حرف ورقم'); db.ownerHash=h; save(); toast('ضُبطت كلمة مرور مالك المنصة على هذا الجهاز'); }
+    if(!db.ownerHash){ if(!C.validPassword(pass)) return fail('اضبط كلمة مرور مالك المنصة 8 أحرف على الأقل وفيها حرف ورقم'); db.ownerHash=h; save(); toast('ضُبطت كلمة مرور مالك المنصة على هذا الجهاز'); }
     else if(db.ownerHash!==h) return fail('بيانات الدخول غير صحيحة');
-    session={owner:true}; localStorage.setItem(SES_KEY,JSON.stringify(session)); return go('owner'); }
+    session={kind:'platform',owner:true}; saveSession(); return go('owner'); }
   const u=db.users.find(x=>x.email===email);
   if(!u||u.passHash!==await hash(pass)) return fail('بيانات الدخول غير صحيحة');
-  if(u.archived) return fail('هذا الحساب مؤرشف وموقوف عن الدخول؛ راجع مالك المتجر');
-  session={userId:u.id}; localStorage.setItem(SES_KEY,JSON.stringify(session)); tab='dashboard'; go('app'); toast('مرحبًا '+u.username+' — '+C.roleName(u.role)); }
-
+  const t=db.tenants.find(x=>x.id===u.tenantId);
+  if(!C.canSubscriptionLogin(u,t)) return fail('هذا حساب موظف داخل النظام، وليس حساب اشتراك مالك المتجر. اطلب من مالك المتجر فتح حساب الاشتراك أولًا، ثم ادخل من صفحة دخول النظام بحسابك واختصاصك.');
+  session={kind:'subscription',tenantId:t.id,subscriptionUserId:u.id}; saveSession(); go('subscription'); toast('مرحبًا '+u.username+' — دخلت حساب اشتراك '+t.shop); }
+function viewSystemLogin(){ const t=subscriptionTenant(), su=subscriptionUser(); if(!t) return go('login');
+  $('#app').innerHTML=`<h1>دخول نظام المتجر</h1><div class="card" style="max-width:620px">
+<div class="notice"><b>المرحلة الثانية:</b> حساب اشتراك <b>${esc(t.shop)}</b> مفتوح باسم مالك المتجر ${esc(su.username)}. الآن يدخل كل مختص بحسابه الخاص حسب اختصاصه: مالك/مدير، كبير محاسبين، محاسب، كاشير، أو فني. صلاحيات التشغيل اليومي والفرع والوردية وسجل التدقيق ترتبط بحساب المختص، لا بدخول الاشتراك.</div>
+<label>بريد حساب المختص</label><input id="s_email" type="email" autocomplete="off">${pwField('s_pass','كلمة مرور حساب المختص')}
+<p><button onclick="doSystemLogin(this)">دخول النظام</button> <button class="ghost" onclick="go('subscription')">رجوع لحساب الاشتراك</button></p>
+${t.demo?`<p><span class="badge soon">تجريبي فقط</span> كلمة المرور Demo1234 — المالك demo@retail-manager.test · كبير المحاسبين chief@retail-manager.test · المحاسب accountant@retail-manager.test · الكاشير cashier@retail-manager.test · الفني technician@retail-manager.test</p>`:''}
+</div>`; }
+async function doSystemLogin(btn){ const t=subscriptionTenant(); if(!t) return go('login'); btn.disabled=true; btn.textContent='جارٍ الدخول…';
+  const email=$('#s_email').value.trim().toLowerCase(), pass=$('#s_pass').value, fail=m=>{toast(m);btn.disabled=false;btn.textContent='دخول النظام';};
+  const u=db.users.find(x=>x.email===email);
+  if(!u||u.passHash!==await hash(pass)) return fail('بيانات دخول النظام غير صحيحة');
+  if(u.tenantId!==t.id) return fail('هذا الحساب لا يتبع متجر حساب الاشتراك المفتوح؛ لا يمكن دخول نظام متجر آخر من هنا');
+  if(u.archived) return fail('هذا الحساب مؤرشف وموقوف عن دخول النظام؛ راجع مالك المتجر');
+  if(!C.canSystemLogin(u,t.id)) return fail('لا صلاحية لهذا الحساب لدخول نظام المتجر');
+  session={kind:'system',tenantId:t.id,subscriptionUserId:session.subscriptionUserId,userId:u.id}; saveSession(); clearWorkState(); tab='dashboard'; go('app'); toast('مرحبًا '+u.username+' — '+C.roleName(u.role)+' · '+(u.branch||'كل الفروع')); }
+function viewSubscription(){ const t=subscriptionTenant(), su=subscriptionUser(); if(!t) return go('login');
+  $('#app').innerHTML=`<h1>حساب اشتراك ${esc(t.shop)}</h1>
+<p><span class="badge good">مالك المتجر: ${esc(su.username)}</span> <span class="badge">${esc(su.mobile)}</span> <span class="badge">${esc(su.email)}</span> <span class="badge">${C.plan(t.plan).name}</span> ${t.status==='pending'?'<span class="badge soon">طلب مدفوع بانتظار اعتماد مالك المنصة</span>':''}</p>
+<div class="notice"><b>هذا حساب الاشتراك فقط:</b> الباقة والترقية والتجديد والدعم وبيانات المنشأة. لا يمنح وحده صلاحيات التشغيل اليومي. للعمل داخل المتجر انتقل لصفحة دخول النظام وادخل بحساب المختص واختصاصه.</div>
+<p><button onclick="go('systemLogin')">دخول نظام المتجر</button> <button class="ghost" onclick="logout()">خروج الاشتراك</button></p>
+${t.demo?`<div class="notice"><b>حساب اشتراك تجريبي للاختبار فقط.</b> اضغط «دخول نظام المتجر» ثم ادخل كمالك أو كبير محاسبين أو محاسب أو كاشير أو فني بكلمة المرور Demo1234. <button class="warn" onclick="resetDemo()">إعادة ضبط المتجر التجريبي</button></div>`:''}
+${trialBanner()}${expiryNotice()}
+<h2>بيانات المنشأة</h2><div id="entitybody"></div>
+<h2>الباقة والترقية والتجديد</h2><div id="tabbody"></div>
+<h2>الدعم والبريد الداخلي</h2><div id="supportbody"></div>`;
+  $('#entitybody').innerHTML=entitySettingsHtml(); tabUpgrade(); const upgradeHtml=$('#tabbody').innerHTML; tabSupport(); const supportHtml=$('#tabbody').innerHTML; $('#tabbody').innerHTML=upgradeHtml; $('#supportbody').innerHTML=supportHtml; }
 
 /* ---------- المتجر التجريبي المعزول ---------- */
 async function seedDemo(){
@@ -140,7 +175,7 @@ async function seedDemo(){
   for(const u of seed.users) u.passHash=await hash(C.DEMO.password);
   db.tenants.push(seed.tenant); db.users.push(...seed.users); save();
 }
-async function enterDemo(){ await seedDemo(); session={userId:C.DEMO.userId}; localStorage.setItem(SES_KEY,JSON.stringify(session)); cart=[]; posCustomerId=''; posMobileInput=''; posCustomerNameInput=''; posLoyaltyState={status:'idle'}; tab='dashboard'; go('app'); toast('دخلت المتجر التجريبي — بيانات للاختبار فقط'); }
+async function enterDemo(){ await seedDemo(); session={kind:'subscription',tenantId:C.DEMO.tenantId,subscriptionUserId:C.DEMO.userId}; saveSession(); clearWorkState(); go('subscription'); toast('دخلت حساب اشتراك المتجر التجريبي — بعدها ادخل النظام بحساب المختص'); }
 function resetDemo(){ confirmDlg('إعادة ضبط المتجر التجريبي','تُستبدل بيانات المتجر التجريبي فقط بنسخة نظيفة، ولا تتأثر أي بيانات حقيقية. متابعة؟',async()=>{ await enterDemo(); toast('أُعيد ضبط المتجر التجريبي'); }); }
 
 /* ---------- لوحة مالك المنصة ---------- */
@@ -175,29 +210,29 @@ function broadcast(){ const v=$('#bc').value.trim(); if(!v) return toast('اكت
   save(); toast('أُرسلت للموافقين على الترويج فقط'); viewOwner(); }
 
 /* ---------- مساحة المحل: هيكل وتبويبات ---------- */
-const TABS=[['dashboard','لوحة المحل'],['pos','نقطة البيع'],['products','المنتجات والمخزون'],['branches','الفروع والمستودعات'],['people','العملاء والموردون'],['purchases','المشتريات'],['finance','المصروفات والإيرادات'],['service','الصيانة والضمان'],['loyalty','الولاء والعروض'],['documents','السجلات الحكومية'],['hr','العمال والرواتب'],['reports','التقارير'],['upgrade','ترقية وتجديد'],['support','الدعم والبريد الداخلي']];
+const TABS=[['dashboard','لوحة المحل'],['pos','نقطة البيع'],['products','المنتجات والمخزون'],['branches','الفروع والمستودعات'],['people','العملاء والموردون'],['purchases','المشتريات'],['finance','المصروفات والإيرادات'],['service','الصيانة والضمان'],['loyalty','الولاء والعروض'],['documents','السجلات الحكومية'],['hr','العمال والرواتب'],['reports','التقارير']];
 function expiryNotice(){ const t=myTenant(); if(!t||t.trialEndsAt) return ''; if(!t.endsAt) return `<div class="notice">باقتك <b>${C.plan(t.plan).name}</b> مفعّلة.</div>`;
   const s=C.expiryStatus(t.endsAt);
-  return `<div class="notice">باقتك <b>${C.plan(t.plan).name}</b> — ${s.label} (${t.endsAt}). ${s.days<=30?'<button onclick="tab=\'upgrade\';render()">ترقية / تجديد الآن</button>':''}</div>`; }
+  return `<div class="notice">باقتك <b>${C.plan(t.plan).name}</b> — ${s.label} (${t.endsAt}). ${s.days<=30?'<button onclick="go(\'subscription\')">ترقية / تجديد من حساب الاشتراك</button>':''}</div>`; }
 function trialInfo(){ return C.trialStatus(myTenant()); }
 function servicesClosed(){ const t=myTenant(); return !!t && trialInfo().expired && !t.paid; }
-function guardWrite(permission){ if(permission&&requirePermission(permission)) return true; if(servicesClosed()){ toast('انتهت التجربة المجانية وأُغلقت الخدمات المدفوعة؛ بياناتك محفوظة ويمكنك الاطلاع والتصدير أو ترقية الباقة'); if(can('upgrade.manage')) tab='upgrade'; render(); return true; } return false; }
+function guardWrite(permission){ if(permission&&requirePermission(permission)) return true; if(servicesClosed()){ toast('انتهت التجربة المجانية وأُغلقت الخدمات المدفوعة؛ بياناتك محفوظة ويمكنك الاطلاع والتصدير أو ترقية الباقة'); go('subscription'); return true; } return false; }
 function trialBanner(){ const s=trialInfo(); if(s.key==='none') return '';
-  if(s.expired) return `<div class="notice">انتهت تجربتك المجانية (14 يومًا) وأُغلقت الخدمات المدفوعة. بياناتك محفوظة دون حذف، ويمكنك الاطلاع والتصدير الأساسي. <button onclick="tab='upgrade';render()">ترقية الباقة الآن</button></div>`;
+  if(s.expired) return `<div class="notice">انتهت تجربتك المجانية (14 يومًا) وأُغلقت الخدمات المدفوعة. بياناتك محفوظة دون حذف، ويمكنك الاطلاع والتصدير الأساسي. <button onclick="go('subscription')">ترقية الباقة من حساب الاشتراك</button></div>`;
   return `<div class="notice">تجربتك المجانية كاملة الخدمات: متبقٍ <b>${s.days} يوم</b>. بعدها يمكنك ترقية الباقة أو تُغلق الخدمات المدفوعة مع بقاء بياناتك والاطلاع والتصدير الأساسي.</div>`; }
-function viewApp(){ const u=me(),t=myTenant(); if(!u||!t) return go('login');
+function viewApp(){ const u=me(),t=myTenant(); if(!t) return go('login'); if(!u) return go('systemLogin');
   $('#app').innerHTML=`<h1>${esc(t.shop)}</h1><p><span class="badge good">${esc(u.username)}</span> <span class="badge">${esc(u.mobile)}</span> <span class="badge">${esc(u.email)}</span> <span class="badge">${C.roleName(u.role)}</span> <span class="badge">${esc(u.branch||'كل الفروع')}</span> <span class="badge">${C.plan(t.plan).name}</span> ${t.status==='pending'?'<span class="badge soon">طلب مدفوع بانتظار اعتماد المالك</span>':''}</p>
 ${t.demo?`<div class="notice"><b>وضع تجريبي للاختبار فقط</b> — كل البيانات موسومة ومعزولة عن أي متجر حقيقي. جرّب البيع والولاء والإرجاع والكاشير والحسابات، ثم أعد الضبط لترجع البيانات كما كانت. <button class="warn" onclick="resetDemo()">إعادة ضبط المتجر التجريبي</button></div>`:''}${trialBanner()}${expiryNotice()}
 <div class="tabs no-print">${TABS.filter(([k])=>C.tabsForRole(u.role).includes(k)).map(([k,n])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${n}</button>`).join('')}</div>
 <div id="tabbody"></div>`;
   const allowed=C.tabsForRole(u.role); if(!allowed.includes(tab)) tab=allowed[0]||'dashboard';
-  ({dashboard:tabDashboard,pos:tabPos,products:()=>crudTab('products'),branches:tabBranches,people:tabPeople,purchases:()=>crudTab('purchases'),finance:tabFinance,service:tabService,loyalty:tabLoyalty,documents:()=>crudTab('documents'),hr:tabHr,reports:tabReports,upgrade:tabUpgrade,support:tabSupport}[tab]||tabDashboard)(); }
+  ({dashboard:tabDashboard,pos:tabPos,products:()=>crudTab('products'),branches:tabBranches,people:tabPeople,purchases:()=>crudTab('purchases'),finance:tabFinance,service:tabService,loyalty:tabLoyalty,documents:()=>crudTab('documents'),hr:tabHr,reports:tabReports,}[tab]||tabDashboard)(); }
 function active(col){ return rows(col).filter(r=>!r.archived); }
 function tabDashboard(){ const inv=active('invoices').filter(i=>i.status!=='returned'), sales=inv.reduce((s,i)=>s+i.total,0), profit=inv.reduce((s,i)=>s+i.profit,0);
   const exp=active('expenses').reduce((s,e)=>s+(Number(e.amount)||0),0), inc=active('incomes').reduce((s,e)=>s+(Number(e.amount)||0),0);
   const low=active('products').filter(p=>C.stockOf(rows('stockMoves'),p.id)<=(Number(p.minStock)||0));
   const docs=active('documents').map(d=>({d,s:C.expiryStatus(d.expiry)})).filter(x=>x.s.days!==null&&x.s.days<=30);
-  $('#tabbody').innerHTML=`${myTenant().demo&&me().role==='store_owner'?`<div class="card"><h3>حسابات المتجر التجريبي لكل دور</h3><p>اخرج ثم ادخل بأي بريد وكلمة المرور <b>Demo1234</b> لاختبار الصلاحيات:</p>
+  $('#tabbody').innerHTML=`${myTenant().demo&&me().role==='store_owner'?`<div class="card"><h3>حسابات المتجر التجريبي لكل دور</h3><p>لتبديل الدور اضغط «تبديل المختص» في الأعلى ثم ادخل من صفحة دخول النظام بأي بريد وكلمة المرور <b>Demo1234</b>، دون إغلاق حساب الاشتراك:</p>
   <div class="table-wrap"><table><tr><th>الدور</th><th>بريد الدخول التجريبي</th><th>يستطيع</th><th>لا يستطيع</th></tr>
   <tr><td>مالك المتجر / المدير</td><td>demo@retail-manager.test</td><td>كل شيء والحسابات والإعدادات</td><td>--</td></tr>
   <tr><td>كبير المحاسبين</td><td>chief@retail-manager.test</td><td>المالية والمشتريات والتقارير واعتماد الرواتب</td><td>نقطة البيع والإعدادات والترقية</td></tr>
@@ -363,7 +398,7 @@ function addRow(col){ if(guardWrite(C.collectionPermission(col,'manage'))) retur
   if(col==='products'&&r.barcode&&active('products').some(p=>String(p.barcode)===String(r.barcode))) return toast('الباركود مستخدم لمنتج آخر، لم يُحفظ');
   if(col==='attendance'){ const e=active('employees').find(x=>x.name===r.employeeName); r.employeeId=e?e.id:''; }
   db[col].push(r); audit('إضافة '+s.title); save(); toast('حُفظ السجل'); render(); }
-function archiveRow(col,id){ if(guardWrite(C.collectionPermission(col,'manage'))) return; const r=db[col].find(x=>x.id===id);
+function archiveRow(col,id){ if(guardWrite(C.collectionPermission(col,'manage'))) return; const r=db[col].find(x=>x.id===id); if(col==='employees'){ const owner=db.users.find(x=>x.employeeId===r.id&&x.tenantId===r.tenantId); if(owner&&C.isSubscriptionOwner(owner,myTenant())) return toast('لا يمكن أرشفة مالك حساب الاشتراك من داخل النظام'); }
   confirmDlg('أرشفة سجل',col==='employees'?'يُؤرشف الموظف ويُوقف حساب دخوله دون حذف بياناته، ويمكن استعادته؟':'يُؤرشف دون حذف ويمكن استعادته؟',()=>{
     r.archived=true;
     if(col==='employees'){ const u=db.users.find(x=>x.employeeId===r.id&&x.tenantId===r.tenantId); if(u) u.archived=true; }
@@ -390,8 +425,8 @@ function tabFinance(){ $('#tabbody').innerHTML=crudBlock('expenses')+crudBlock('
 function tabService(){ $('#tabbody').innerHTML=crudBlock('serviceOrders')+crudBlock('warranties'); }
 function taxNoticeHtml(){ const st=C.taxStatus(myTenant());
   return `<div class="notice"><b>${st.registered?'✅':'ℹ️'} ${esc(st.label)}</b>${st.registered?'<br>سعر البيع شامل الضريبة وتُستخرج منه 15%، وستظهر الفاتورة بعنوان «فاتورة ضريبية مبسطة» مع رمز QR.':'<br>ستظهر «فاتورة بيع» دون ضريبة ودون QR ضريبي. لإضافة الرقم الضريبي أدخله في بيانات المنشأة أدناه.'}</div>`; }
-function tabLoyalty(){ const t=myTenant(), st=C.taxStatus(t);
-  $('#tabbody').innerHTML=`<div class="card"><h3>بيانات المنشأة والفاتورة الضريبية المبسطة</h3>${taxNoticeHtml()}<div class="form-grid">
+function entitySettingsHtml(){ const t=myTenant(), st=C.taxStatus(t);
+  return `<div class="card"><h3>بيانات المنشأة والفاتورة الضريبية المبسطة</h3>${taxNoticeHtml()}<div class="form-grid">
 <div><label>الاسم القانوني للمنشأة</label><input id="est_legal" value="${esc(t.legalName||t.shop||'')}"></div>
 <div><label>عنوان المنشأة</label><input id="est_address" value="${esc(t.address||'')}" placeholder="المدينة، الحي، الشارع"></div>
 <div><label>رقم السجل التجاري (10 أرقام)</label><input id="est_cr" inputmode="numeric" value="${esc(t.commercialRegister||'')}"></div>
@@ -399,8 +434,9 @@ function tabLoyalty(){ const t=myTenant(), st=C.taxStatus(t);
 <div><label>حالة الضريبة (مرتبطة بالرقم الضريبي فقط)</label><input value="${st.registered?'مفعّلة إجباريًا 15%':'غير مفعّلة — لا رقم ضريبي صحيح'}" disabled></div>
 <div><label>نقاط الولاء لكل 100 ر.س مبيعات</label><input id="loy_rate" type="number" value="${t.loyaltyRate}"></div></div>
 <p>لا يوجد زر تفعيل يدوي: الرقم الضريبي الصحيح وحده يجعل الضريبة إجبارية، وغيابه يمنع استخدامها. شكل الفاتورة وQR لا يعنيان اعتمادًا أو ربطًا رسميًا مع الهيئة قبل استكمال الربط والتكامل والاعتماد للمرحلة الثانية.</p>
-<button onclick="saveSettings()">حفظ بيانات المنشأة</button></div>`+crudBlock('offers'); }
-function saveSettings(){ if(guardWrite('settings.manage')) return; const t=myTenant();
+<button onclick="saveSettings()">حفظ بيانات المنشأة</button></div>`; }
+function tabLoyalty(){ $('#tabbody').innerHTML=`<div class="notice">بيانات المنشأة والضريبة تُدار من حساب اشتراك مالك المتجر فقط، لا من دخول النظام اليومي.</div>`+crudBlock('offers'); }
+function saveSettings(){ if(!subscriptionTenant()) return toast('بيانات المنشأة تُحفظ من حساب اشتراك مالك المتجر فقط'); const t=myTenant();
   const legalName=$('#est_legal').value.trim(), address=$('#est_address').value.trim();
   const commercialRegister=C.normalizeDigits($('#est_cr').value), vatNumber=C.normalizeDigits($('#est_vat').value);
   if(!legalName) return toast('أدخل الاسم القانوني للمنشأة');
@@ -409,7 +445,7 @@ function saveSettings(){ if(guardWrite('settings.manage')) return; const t=myTen
   if(vatNumber&&(!address||!commercialRegister)) return toast('للمسجل ضريبيًا أكمل عنوان المنشأة ورقم السجل التجاري الصحيح قبل حفظ الرقم الضريبي');
   t.legalName=legalName; t.address=address; t.commercialRegister=commercialRegister; t.vatNumber=vatNumber;
   t.taxRate=C.effectiveTaxRate(t); t.loyaltyRate=Number($('#loy_rate').value)||0;
-  audit('حفظ بيانات المنشأة والضريبة'); save(); render();
+  save(); render();
   toast(vatNumber?'حُفظت البيانات — الضريبة إجبارية 15% تُستخرج من سعر البيع الشامل':'حُفظت البيانات — لا ضريبة لأن لا رقم ضريبي مسجل'); }
 
 /* ---------- نقطة البيع والورديات ---------- */
@@ -557,7 +593,7 @@ function accountCard(){
   <h4>الحسابات الحالية</h4>
   <div class="table-wrap"><table><tr><th>الموظف</th><th>الدور</th><th>الفرع</th><th>بريد الدخول</th><th>الحالة</th><th>إجراء</th></tr>
   ${users.map(u=>`<tr><td>${esc(u.username)}</td><td>${C.roleName(u.role)}</td><td>${esc(u.branch||'--')}</td><td>${esc(u.email)}</td><td>${u.archived?'<span class="badge warn">مؤرشف وموقوف</span>':'<span class="badge good">يعمل الآن</span>'}</td>
-  <td>${u.id===me().id?'حسابك الحالي':u.archived?`<button class="ghost" onclick="setAccountArchived('${u.id}',false)">استعادة وتفعيل</button>`:`<button class="ghost" onclick="setAccountArchived('${u.id}',true)">أرشفة وإيقاف</button>`}</td></tr>`).join('')}
+  <td>${C.isSubscriptionOwner(u,t)?'مالك حساب الاشتراك':u.id===me().id?'حسابك الحالي':u.archived?`<button class="ghost" onclick="setAccountArchived('${u.id}',false)">استعادة وتفعيل</button>`:`<button class="ghost" onclick="setAccountArchived('${u.id}',true)">أرشفة وإيقاف</button>`}</td></tr>`).join('')}
   </table></div></div>`;
 }
 async function createEmployeeAccount(btn){
@@ -575,12 +611,12 @@ async function createEmployeeAccount(btn){
   btn.disabled=true; btn.textContent='جارٍ إنشاء الحساب…';
   if(!emp){ emp={id:C.uid('emp'),tenantId:t.id,name,job:C.roleName(role),role,branchId,branch,mobile:C.normalizeSaudiMobile(mobile),email,salary:0,allowances:0,archived:false}; db.employees.push(emp); }
   else { emp.name=name; emp.role=role; emp.job=C.roleName(role); emp.branchId=branchId; emp.branch=branch; emp.mobile=C.normalizeSaudiMobile(mobile); emp.email=email; emp.archived=false; }
-  db.users.push({id:C.uid('u'),tenantId:t.id,employeeId:emp.id,username:name,mobile:emp.mobile,email,passHash:await hash(pass),role,branchId,branch,archived:false});
+  db.users.push({id:C.uid('u'),tenantId:t.id,employeeId:emp.id,username:name,mobile:emp.mobile,email,passHash:await hash(pass),role,branchId,branch,archived:false,subscriptionOwner:false});
   audit('إنشاء حساب موظف '+name+' بدور '+C.roleName(role)+' في '+branch); save(); toast('أُنشئ حساب '+name+' بدور '+C.roleName(role)); render();
 }
 function setAccountArchived(userId,archived){
   if(guardWrite('users.manage')) return;
-  const u=db.users.find(x=>x.id===userId); if(!u||u.id===me().id) return;
+  const u=db.users.find(x=>x.id===userId); if(!u||u.id===me().id) return; if(archived&&C.isSubscriptionOwner(u,myTenant())) return toast('لا يمكن أرشفة مالك حساب الاشتراك من داخل النظام');
   confirmDlg(archived?'أرشفة حساب موظف':'استعادة حساب موظف',
     archived?`يُوقف دخول ${u.username} (${C.roleName(u.role)}) وتُؤرشف بياناته دون حذف. متابعة؟`:`يُعاد تفعيل دخول ${u.username} (${C.roleName(u.role)}). متابعة؟`,
     ()=>{ u.archived=archived; const emp=db.employees.find(e=>e.id===u.employeeId); if(emp) emp.archived=archived;
@@ -626,11 +662,11 @@ function exportCsv(col){ if(requirePermission('reports.view')) return; const lis
 function backup(){ download('نسخة-احتياطية-متجري.json',JSON.stringify(db,null,2),'application/json'); toast('نُزّلت النسخة الاحتياطية'); }
 function restoreBackup(input){ const f=input.files[0]; if(!f) return;
   confirmDlg('استرجاع نسخة احتياطية','يستبدل بيانات هذا الجهاز الحالية بالنسخة المختارة؟',async()=>{
-    try{ const d=JSON.parse(await f.text()); if(!d.users||!d.tenants) throw 0; db=Object.assign(blankDb(),d); save(); toast('استُرجعت النسخة الاحتياطية'); render(); }
+    try{ const d=JSON.parse(await f.text()); if(!d.users||!d.tenants) throw 0; db=Object.assign(blankDb(),d); normalizeCustomerRecords(); normalizeSubscriptionOwners(); normalizeSession(); save(); toast('استُرجعت النسخة الاحتياطية'); render(); }
     catch(e){ toast('الملف غير صالح، لم يتغير شيء'); } }); }
 
 /* ---------- ترقية وتجديد ---------- */
-function tabUpgrade(){ const t=myTenant();
+function tabUpgrade(){ const t=subscriptionTenant(); if(!t) return go('login');
   $('#tabbody').innerHTML=`<h3>باقتك الحالية: ${C.plan(t.plan).name}</h3>${expiryNotice()}
 <div class="card"><label>كود الخصم (اختياري)</label><input id="up_coupon" autocomplete="off" placeholder="بلا خصم">
 <button class="ghost" onclick="applyUpgradeCoupon()">تطبيق الكود</button> <span id="up_msg" class="badge">بلا خصم</span></div>
@@ -641,20 +677,21 @@ async function applyUpgradeCoupon(){ const code=$('#up_coupon').value.trim(), m=
   const c=await findCoupon(code);
   if(!c){upgradeCoupon=null;m.textContent='الكود غير صحيح، بلا خصم';m.className='badge bad';return;}
   upgradeCoupon=c; m.textContent='خصم '+c.percent+'% مطبق'; m.className='badge good'; }
-function upgradeTo(planId){ const t=myTenant(); if(t.demo) return toast('الحساب التجريبي للاختبار فقط، لا تُنفذ ترقية حقيقية منه'); const p=C.plan(planId), price=C.applyCoupon(p.price,upgradeCoupon);
+function upgradeTo(planId){ const t=subscriptionTenant(); if(!t) return toast('الترقية والتجديد من حساب اشتراك مالك المتجر فقط'); if(t.demo) return toast('الحساب التجريبي للاختبار فقط، لا تُنفذ ترقية حقيقية منه'); const p=C.plan(planId), price=C.applyCoupon(p.price,upgradeCoupon);
   if(planId===t.plan&&p.price===0) return toast('هذه باقتك الحالية');
   confirmDlg('ترقية / تجديد إلى '+p.name,`المبلغ بعد الخصم ${money(price.final)}${price.final>0?' ويُسجل طلبًا بانتظار اعتماد مالك المنصة':' ويُفعَّل فورًا'}. متابعة؟`,()=>{
     t.plan=planId; t.endsAt=p.days?new Date(Date.now()+p.days*864e5).toISOString().slice(0,10):null;
-    t.status=price.final===0?'active':'pending'; if(price.final===0){t.paid=true;t.trialEndsAt=null;} audit('ترقية إلى '+p.name); save();
+    t.status=price.final===0?'active':'pending'; if(price.final===0){t.paid=true;t.trialEndsAt=null;} save();
     toast(price.final===0?'فُعّلت باقة '+p.name+' مجانًا بالكود':'سُجل طلب الترقية بانتظار اعتماد المالك'); render(); }); }
 
 /* ---------- الدعم والبريد الداخلي ---------- */
-function tabSupport(){ const t=myTenant(), msgs=rows('messages').filter(m=>!m.archived);
+function tabSupport(){ const t=subscriptionTenant(); if(!t) return go('login'); const msgs=rows('messages').filter(m=>!m.archived);
   $('#tabbody').innerHTML=`<div class="card"><h3>مراسلة مالك المنصة (بريد داخلي)</h3>
 <label>الموضوع</label><input id="sup_sub"><label>الرسالة</label><textarea id="sup_body" rows="4"></textarea>
 <button onclick="sendSupport()">إرسال داخل النظام</button></div>
-${msgs.length?msgs.slice().reverse().map(m=>`<div class="card"><b>${esc(m.fromName)}</b> · ${esc(m.subject)}<p>${esc(m.body)}</p>${m.reply?`<p><span class="badge good">رد المالك:</span> ${esc(m.reply)}</p>`:''}<button class="ghost" onclick="archiveRow('messages','${m.id}')">أرشفة</button></div>`).join(''):'<div class="empty">لا رسائل بعد</div>'}`; }
-function sendSupport(){ const t=myTenant(); if(t.demo) return toast('الحساب التجريبي للاختبار فقط، لا تُرسل رسائل دعم حقيقية منه'); const u=me(), sub=$('#sup_sub').value.trim(), body=$('#sup_body').value.trim();
+${msgs.length?msgs.slice().reverse().map(m=>`<div class="card"><b>${esc(m.fromName)}</b> · ${esc(m.subject)}<p>${esc(m.body)}</p>${m.reply?`<p><span class="badge good">رد المالك:</span> ${esc(m.reply)}</p>`:''}<button class="ghost" onclick="archiveSupportMessage('${m.id}')">أرشفة</button></div>`).join(''):'<div class="empty">لا رسائل بعد</div>'}`; }
+function archiveSupportMessage(id){ const t=subscriptionTenant(); if(!t) return toast('الدعم من حساب اشتراك مالك المتجر فقط'); const m=db.messages.find(x=>x.id===id&&x.tenantId===t.id); if(m){m.archived=true;save();render();} }
+function sendSupport(){ const t=subscriptionTenant(); if(!t) return toast('الدعم من حساب اشتراك مالك المتجر فقط'); if(t.demo) return toast('الحساب التجريبي للاختبار فقط، لا تُرسل رسائل دعم حقيقية منه'); const u=subscriptionUser(), sub=$('#sup_sub').value.trim(), body=$('#sup_body').value.trim();
   if(!sub||!body) return toast('أدخل الموضوع والرسالة');
   db.messages.push({id:C.uid('m'),tenantId:t.id,fromName:u.username+' — '+t.shop,subject:sub,body,reply:'',archived:false,at:new Date().toISOString()});
   save(); toast('أُرسلت رسالتك لمالك المنصة داخل النظام'); render(); }

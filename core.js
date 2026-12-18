@@ -27,9 +27,15 @@
       dashboard:'dashboard.view',pos:'pos.use',products:'products.view',branches:'branches.manage',
       people:'customers.view',purchases:'purchases.view',finance:'finance.view',service:'service.view',
       loyalty:'settings.manage',documents:'documents.view',hr:'hr.view',reports:'reports.view',
-      upgrade:'upgrade.manage',support:'support.use'
     };
     return Object.keys(map).filter(tab=>can(role,map[tab]));
+  }
+  function isSubscriptionOwner(user,tenant){
+    return !!user&&!!tenant&&!user.archived&&user.tenantId===tenant.id&&user.role==='store_owner'&&(user.subscriptionOwner===true||tenant.subscriptionOwnerUserId===user.id);
+  }
+  function canSubscriptionLogin(user,tenant){ return isSubscriptionOwner(user,tenant); }
+  function canSystemLogin(user,tenantId){
+    return !!user&&!user.archived&&user.tenantId===tenantId&&Object.prototype.hasOwnProperty.call(ROLES,user.role);
   }
   function collectionPermission(col,action){
     const map={
@@ -359,10 +365,10 @@
     const leaves=[{...base,id:'demo_leave_1',employeeName:employees[4].name,from:date(7),to:date(9),type:'سنوية'}];
     const messages=[{...base,id:'demo_message_1',fromName:'نظام تجريبي',subject:'رسالة دعم تجريبية',body:'هذه رسالة موسومة للاختبار فقط.',reply:'',at:now}];
     const audit=[{...base,id:'demo_audit_1',action:'إنشاء متجر تجريبي موسوم',by:DEMO.username,at:now}];
-    return {tenant:{id:T,shop:DEMO.shop,plan:'pro',status:'active',paid:true,paidAmount:0,trialEndsAt:null,endsAt:date(365),createdAt:now,promo:false,taxRate:15,loyaltyRate:2,demo:true,legalName:'متجر تجريبي — للاختبار فقط',address:branches[0].address,commercialRegister:branches[0].commercialRegister,vatNumber:'300000000000003'},
-      user:{id:DEMO.userId,tenantId:T,employeeId:'demo_employee_owner',username:DEMO.username,mobile:'0500000000',email:DEMO.email,role:'store_owner',branchId:branches[0].id,branch:branches[0].name,archived:false,demo:true},
+    return {tenant:{id:T,subscriptionOwnerUserId:DEMO.userId,shop:DEMO.shop,plan:'pro',status:'active',paid:true,paidAmount:0,trialEndsAt:null,endsAt:date(365),createdAt:now,promo:false,taxRate:15,loyaltyRate:2,demo:true,legalName:'متجر تجريبي — للاختبار فقط',address:branches[0].address,commercialRegister:branches[0].commercialRegister,vatNumber:'300000000000003'},
+      user:{id:DEMO.userId,tenantId:T,employeeId:'demo_employee_owner',username:DEMO.username,mobile:'0500000000',email:DEMO.email,role:'store_owner',branchId:branches[0].id,branch:branches[0].name,archived:false,demo:true,subscriptionOwner:true},
       users:[
-        {id:DEMO.userId,tenantId:T,employeeId:'demo_employee_owner',username:DEMO.username,mobile:'0500000000',email:DEMO.email,role:'store_owner',branchId:branches[0].id,branch:branches[0].name,archived:false,demo:true},
+        {id:DEMO.userId,tenantId:T,employeeId:'demo_employee_owner',username:DEMO.username,mobile:'0500000000',email:DEMO.email,role:'store_owner',branchId:branches[0].id,branch:branches[0].name,archived:false,demo:true,subscriptionOwner:true},
         {id:'demo_user_chief',tenantId:T,employeeId:'demo_employee_chief',username:'كبيرة المحاسبين التجريبية — سارة',mobile:'0500000034',email:'chief@retail-manager.test',role:'chief_accountant',branchId:branches[0].id,branch:branches[0].name,archived:false,demo:true},
         {id:'demo_user_accountant',tenantId:T,employeeId:'demo_employee_accountant',username:'محاسبة تجريبية — ريم',mobile:'0500000033',email:'accountant@retail-manager.test',role:'accountant',branchId:branches[0].id,branch:branches[0].name,archived:false,demo:true},
         {id:'demo_user_cashier',tenantId:T,employeeId:'demo_employee_1',username:'كاشير تجريبي — خالد',mobile:'0500000031',email:'cashier@retail-manager.test',role:'cashier',branchId:branches[0].id,branch:branches[0].name,archived:false,demo:true},
@@ -370,6 +376,6 @@
       ],
       branches,warehouses,products,stockMoves,customers,suppliers,invoices,purchases,expenses,incomes,serviceOrders,warranties,offers,documents,employees,attendance,leaves,shifts,messages,audit};
   }
-  const api = { DEMO, ROLES, roleName, can, tabsForRole, collectionPermission, buildDemoData, csvCell, parseCsv, planLimit, R2, uid, PLANS, plan, invoiceTotals, stockOf, payroll, expiryStatus, applyCoupon, loyaltyEarn, loyaltyReturnAdjustment, reverseLoyaltyOnReturn, tenantRows, margin, trialStatus, normalizeSaudiMobile, customerMobileKey, findCustomerByMobile, ensureCustomerByMobile, validMobile, validPassword, normalizeDigits, validVatNumber, validCrNumber, taxStatus, effectiveTaxRate, zatcaTlvBase64, decodeZatcaTlv, sellerSnapshot, simplifiedInvoiceModel, VERSION: '1.8.0' };
+  const api = { DEMO, ROLES, roleName, can, tabsForRole, isSubscriptionOwner, canSubscriptionLogin, canSystemLogin, collectionPermission, buildDemoData, csvCell, parseCsv, planLimit, R2, uid, PLANS, plan, invoiceTotals, stockOf, payroll, expiryStatus, applyCoupon, loyaltyEarn, loyaltyReturnAdjustment, reverseLoyaltyOnReturn, tenantRows, margin, trialStatus, normalizeSaudiMobile, customerMobileKey, findCustomerByMobile, ensureCustomerByMobile, validMobile, validPassword, normalizeDigits, validVatNumber, validCrNumber, taxStatus, effectiveTaxRate, zatcaTlvBase64, decodeZatcaTlv, sellerSnapshot, simplifiedInvoiceModel, VERSION: '1.9.0' };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else g.RetailCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

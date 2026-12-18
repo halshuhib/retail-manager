@@ -11,6 +11,11 @@ const run=code=>vm.runInContext(code,ctx);
 for(const f of ['core.js','template-data.js','app.js']) run(fs.readFileSync(__dirname+'/../'+f,'utf8'));
 (async()=>{
   await run('enterDemo()');
+  assert.ok(el('#app').innerHTML.includes('حساب اشتراك'));
+  run("go('systemLogin')");
+  el('#s_email').value='cashier@retail-manager.test'; el('#s_pass').value='Demo1234';
+  await run('doSystemLogin({disabled:false,textContent:""})');
+  assert.strictEqual(run('me().role'),'cashier');
   run("tab='pos';render()");
   const html=()=>el('#app').innerHTML+el('#tabbody').innerHTML;
   assert.ok(html().includes('برنامج الولاء'));
