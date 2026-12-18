@@ -3,7 +3,8 @@ const C = window.RetailCore, $ = s => document.querySelector(s);
 const OWNER_EMAIL = 'halshuhiyb@gmail.com';
 const DB_KEY = 'retail_manager_db_v1', SES_KEY = 'retail_manager_session_v1';
 const COLS = ['branches','warehouses','products','stockMoves','customers','suppliers','invoices','purchases','expenses','incomes','serviceOrders','warranties','offers','documents','employees','attendance','leaves','shifts','messages','audit'];
-let db = load(), session = JSON.parse(localStorage.getItem(SES_KEY) || 'null'), view = 'home', tab = 'dashboard', cart = [], appliedCoupon = null;
+let db = load(), session = loadSession(), view = 'home', tab = 'dashboard', cart = [], appliedCoupon = null;
+function loadSession(){ try{ return JSON.parse(localStorage.getItem(SES_KEY) || 'null'); }catch(e){ localStorage.removeItem(SES_KEY); return null; } }
 function blankDb(){ const d={users:[],tenants:[],coupons:[],ownerHash:null}; COLS.forEach(c=>d[c]=[]); return d; }
 function load(){ try{ const d=JSON.parse(localStorage.getItem(DB_KEY)); if(d&&d.users) return Object.assign(blankDb(),d);}catch(e){} return blankDb(); }
 function save(){ localStorage.setItem(DB_KEY, JSON.stringify(db)); }
@@ -28,7 +29,7 @@ function nav(){ const u=me();
 }
 function go(v){ view=v; render(); window.scrollTo(0,0); }
 function logout(){ confirmDlg('تسجيل الخروج','هل تريد الخروج من حسابك؟',()=>{session=null;localStorage.removeItem(SES_KEY);cart=[];go('home');}); }
-function render(){ nav(); ({home:viewHome,plans:viewPlans,register:viewRegister,login:viewLogin,owner:viewOwner,app:viewApp}[view]||viewHome)(); }
+function render(){ try{ if(session&&session.userId&&!me()){ session=null; localStorage.removeItem(SES_KEY); view='home'; } nav(); ({home:viewHome,plans:viewPlans,register:viewRegister,login:viewLogin,owner:viewOwner,app:viewApp}[view]||viewHome)(); }catch(e){ console.error(e); view='home'; try{nav();}catch(_){} $('#app').innerHTML=`<section class="hero"><h1>محلك كاملًا في مكان واحد</h1><p>حدث خطأ في بيانات محلية قديمة، لكن يمكنك البدء الآن بأمان.</p><div class="notice">لن تُحذف بياناتك تلقائيًا. جرّب الصفحة الرئيسية أو المتجر التجريبي، وإن استمر الخطأ استخدم إعادة الضبط الآمنة للجلسة فقط.</div><p><button onclick="view='home';render()">الصفحة الرئيسية</button> <button class="ghost" onclick="enterDemo()">دخول المتجر التجريبي</button> <button class="ghost" onclick="go('register')">الاشتراك</button> <button class="warn" onclick="localStorage.removeItem('${SES_KEY}');session=null;view='home';render()">إعادة ضبط الجلسة</button></p></section>`; } }
 
 /* ---------- الصفحة الرئيسية والخدمات المجانية ---------- */
 function viewHome(){ $('#app').innerHTML=`
@@ -469,7 +470,7 @@ async function applyUpgradeCoupon(){ const code=$('#up_coupon').value.trim(), m=
   const c=await findCoupon(code);
   if(!c){upgradeCoupon=null;m.textContent='الكود غير صحيح، بلا خصم';m.className='badge bad';return;}
   upgradeCoupon=c; m.textContent='خصم '+c.percent+'% مطبق'; m.className='badge good'; }
-function upgradeTo(planId){ const t=myTenant(); if(t.demo) return toast('الحساب التجريبي للاختبار فقط، لا تُنفذ ترقية حقيقية منه');, p=C.plan(planId), price=C.applyCoupon(p.price,upgradeCoupon);
+function upgradeTo(planId){ const t=myTenant(); if(t.demo) return toast('الحساب التجريبي للاختبار فقط، لا تُنفذ ترقية حقيقية منه'); const p=C.plan(planId), price=C.applyCoupon(p.price,upgradeCoupon);
   if(planId===t.plan&&p.price===0) return toast('هذه باقتك الحالية');
   confirmDlg('ترقية / تجديد إلى '+p.name,`المبلغ بعد الخصم ${money(price.final)}${price.final>0?' ويُسجل طلبًا بانتظار اعتماد مالك المنصة':' ويُفعَّل فورًا'}. متابعة؟`,()=>{
     t.plan=planId; t.endsAt=p.days?new Date(Date.now()+p.days*864e5).toISOString().slice(0,10):null;
@@ -482,7 +483,7 @@ function tabSupport(){ const t=myTenant(), msgs=rows('messages').filter(m=>!m.ar
 <label>الموضوع</label><input id="sup_sub"><label>الرسالة</label><textarea id="sup_body" rows="4"></textarea>
 <button onclick="sendSupport()">إرسال داخل النظام</button></div>
 ${msgs.length?msgs.slice().reverse().map(m=>`<div class="card"><b>${esc(m.fromName)}</b> · ${esc(m.subject)}<p>${esc(m.body)}</p>${m.reply?`<p><span class="badge good">رد المالك:</span> ${esc(m.reply)}</p>`:''}<button class="ghost" onclick="archiveRow('messages','${m.id}')">أرشفة</button></div>`).join(''):'<div class="empty">لا رسائل بعد</div>'}`; }
-function sendSupport(){ const t=myTenant(); if(t.demo) return toast('الحساب التجريبي للاختبار فقط، لا تُرسل رسائل دعم حقيقية منه');, u=me(), sub=$('#sup_sub').value.trim(), body=$('#sup_body').value.trim();
+function sendSupport(){ const t=myTenant(); if(t.demo) return toast('الحساب التجريبي للاختبار فقط، لا تُرسل رسائل دعم حقيقية منه'); const u=me(), sub=$('#sup_sub').value.trim(), body=$('#sup_body').value.trim();
   if(!sub||!body) return toast('أدخل الموضوع والرسالة');
   db.messages.push({id:C.uid('m'),tenantId:t.id,fromName:u.username+' — '+t.shop,subject:sub,body,reply:'',archived:false,at:new Date().toISOString()});
   save(); toast('أُرسلت رسالتك لمالك المنصة داخل النظام'); render(); }
