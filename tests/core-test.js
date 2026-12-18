@@ -32,7 +32,7 @@ let parsed=C.parseCsv('الاسم,الباركود,السعر\n"منتج, خاص
 assert.strictEqual(parsed.length,3); assert.strictEqual(parsed[1][0],'منتج, خاص');
 assert.strictEqual(C.csvCell('=SUM(A1)'),'\"\'=SUM(A1)\"');
 assert.strictEqual(C.planLimit('growth','branches'),3); assert.strictEqual(C.planLimit('free','products'),100);
-assert.strictEqual(C.VERSION,'1.3.0');
+assert.strictEqual(C.VERSION,'1.4.0');
 console.log('ALL RETAIL CORE TESTS PASSED');
 // قالب Excel الحقيقي مضمّن وقابل للاستيراد XLSX
 const fs=require('fs'), vm=require('vm'), ctx={window:{}}; vm.createContext(ctx);
@@ -42,3 +42,18 @@ assert.strictEqual(xlsx.slice(0,2).toString(),'PK'); assert.ok(xlsx.length<512*1
 const app=fs.readFileSync(__dirname+'/../app.js','utf8');
 assert.ok(app.includes('parseXlsxProducts')&&app.includes('قالب-منتجات-متجري-20-منتج.xlsx')&&!app.includes('قالب-منتجات-متجري.csv'));
 console.log('RETAIL XLSX TEMPLATE TESTS PASSED');
+
+// متجر تجريبي موسوم ومعزول ومترابط
+let demo=C.buildDemoData('2026-12-18T09:00:00Z');
+assert.strictEqual(demo.tenant.id,C.DEMO.tenantId); assert.ok(demo.tenant.demo&&demo.user.demo);
+assert.ok(demo.products.length>=12&&demo.branches.length===2&&demo.warehouses.length===2);
+assert.ok(demo.customers.every(c=>c.points>0)&&demo.suppliers.length>=3&&demo.purchases.length>=3);
+assert.ok(demo.shifts.some(s=>s.status==='open')&&demo.shifts.some(s=>s.status==='closed'));
+assert.ok(demo.invoices.some(i=>i.payment==='نقدي')&&demo.invoices.some(i=>i.payment==='شبكة')&&demo.invoices.some(i=>i.payment==='آجل')&&demo.invoices.some(i=>i.status==='returned'));
+assert.ok(demo.serviceOrders.some(o=>o.type==='تركيب')&&demo.serviceOrders.some(o=>o.type==='صيانة')&&demo.serviceOrders.some(o=>o.type==='ضمان'));
+assert.ok(demo.offers.length&&demo.documents.length&&demo.employees.length>=3&&demo.expenses.length&&demo.incomes.length);
+for(const col of ['branches','warehouses','products','stockMoves','customers','suppliers','invoices','purchases','expenses','incomes','serviceOrders','warranties','offers','documents','employees','attendance','leaves','shifts','messages','audit'])
+  assert.ok(demo[col].every(r=>r.tenantId===C.DEMO.tenantId&&r.demo&&String(r.id).startsWith('demo_')),col);
+let demo2=C.buildDemoData('2026-12-18T09:00:00Z');
+assert.deepStrictEqual(demo.products.map(p=>p.id),demo2.products.map(p=>p.id));
+console.log('RETAIL DEMO STORE TESTS PASSED');

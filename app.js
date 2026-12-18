@@ -24,7 +24,7 @@ function nav(){ const u=me();
   $('#topnav').innerHTML = isOwner()
     ? `<span class="badge good">مالك المنصة</span>${themeBtn()}<button class="ghost" onclick="go('owner')">لوحة المالك</button><button onclick="logout()">خروج</button>`
     : u ? `<span class="badge good">مرحبًا ${esc(u.username)}</span>${themeBtn()}<button class="ghost" onclick="go('app')">محلي</button><button onclick="logout()">خروج</button>`
-    : `${themeBtn()}<button class="ghost" onclick="go('home')">الرئيسية</button><button class="ghost" onclick="go('plans')">الباقات والاشتراك</button><button class="ghost" onclick="go('login')">دخول</button><button onclick="go('register')">ابدأ مجانًا</button>`;
+    : `${themeBtn()}<button class="ghost" onclick="go('home')">الرئيسية</button><button class="ghost" onclick="go('plans')">الباقات والاشتراك</button><button class="ghost" onclick="go('login')">دخول</button><button class="ghost" onclick="enterDemo()">دخول المتجر التجريبي</button><button onclick="go('register')">ابدأ مجانًا</button>`;
 }
 function go(v){ view=v; render(); window.scrollTo(0,0); }
 function logout(){ confirmDlg('تسجيل الخروج','هل تريد الخروج من حسابك؟',()=>{session=null;localStorage.removeItem(SES_KEY);cart=[];go('home');}); }
@@ -34,7 +34,8 @@ function render(){ nav(); ({home:viewHome,plans:viewPlans,register:viewRegister,
 function viewHome(){ $('#app').innerHTML=`
 <section class="hero"><h1>محلك كاملًا في مكان واحد</h1>
 <p>فروع ومستودعات ونقطة بيع ومخزون وصيانة وتركيبات وضمان وولاء وعروض وعمال ورواتب وسجلات وتقارير — بالعربية وببساطة، دون خبرة تقنية.</p>
-<p><span class="badge good">تجربة مجانية 14 يومًا كاملة</span></p><p><button onclick="go('register')">ابدأ مجانًا</button> <button class="ghost" onclick="go('plans')">شاهد الباقات</button></p>
+<p><span class="badge good">تجربة مجانية 14 يومًا كاملة</span></p><p><button onclick="go('register')">ابدأ مجانًا</button> <button class="ghost" onclick="enterDemo()">جرّب متجرًا جاهزًا بالمنتجات</button> <button class="ghost" onclick="go('plans')">شاهد الباقات</button></p>
+<div class="notice"><b>حساب تجريبي جاهز للاختبار فقط:</b> منتجات ومخزون وعملاء ولاء وكاشير ووردية ومبيعات ومرتجع وصيانة ورواتب ومالية. بياناته موسومة ومعزولة ولا تختلط بمتجر حقيقي. الدخول بضغطة واحدة أو بالبريد <b>demo@retail-manager.test</b> وكلمة المرور <b>Demo1234</b>.</div>
 <div class="notice">نسخة تجريبية تعمل محليًا في متصفحك الآن بصفر تكلفة، وبمعمارية قابلة للنقل لاحقًا لقاعدة بيانات مدفوعة بعد الاشتراكات. الفوترة والضريبة حقول قابلة للتوسع وليست فوترة معتمدة من هيئة الزكاة والضريبة والجمارك بعد، ولا بيع أو قبض قبل إعلان فتح الدفع.</div></section>
 <div class="grid">${[['🧾 نقطة بيع وورديات','بيع نقدي وشبكة وآجل ومرتجع وإقفال كاشير'],['📦 مخزون ومستودعات','باركود وتحويل وجرد وتنبيه نفاد'],['🔧 صيانة وضمان','أوامر عمل وفنيون وقطع وتركيبات'],['🎁 ولاء وعروض','نقاط وكوبونات وخصومات'],['👥 عمال ورواتب','حضور وإجازات ومسير رواتب'],['📊 تقارير','ربح ومبيعات وتصدير Excel وطباعة']].map(([t,d])=>`<div class="card"><h3>${t}</h3><p>${d}</p></div>`).join('')}</div>
 <h2>خدمات مجانية دون حساب</h2>
@@ -88,6 +89,7 @@ async function doRegister(btn){ btn.disabled=true; btn.textContent='جارٍ ا�
   if(!C.validMobile(mobile)) return fail('رقم الجوال غير صحيح، مثال 05xxxxxxxx');
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail('البريد الإلكتروني غير صحيح');
   if(email===OWNER_EMAIL) return fail('هذا بريد مالك المنصة؛ اشترك ببريد منفصل وكود خصم');
+  if(email===C.DEMO.email) return fail('هذا حساب تجريبي جاهز؛ ادخل من زر المتجر التجريبي');
   if(!C.validPassword(pass)) return fail('كلمة المرور 8 أحرف على الأقل وفيها حرف ورقم');
   if(!$('#r_privacy').checked) return fail('وافق على سياسة الخصوصية أولًا');
   if(db.users.some(u=>u.email===email)) return fail('هذا البريد مسجل؛ سجّل الدخول');
@@ -101,7 +103,8 @@ async function doRegister(btn){ btn.disabled=true; btn.textContent='جارٍ ا�
   toast(freeByCoupon?'أهلًا '+username+'، اشتراكك مجاني بالكود ومفعّل':'أهلًا '+username+'، بدأت تجربتك المجانية 14 يومًا كاملة'); }
 function viewLogin(){ $('#app').innerHTML=`<h1>تسجيل الدخول</h1><div class="card" style="max-width:560px">
 <label>البريد الإلكتروني</label><input id="l_email" type="email" autocomplete="off">${pwField('l_pass','كلمة المرور')}
-<p><button onclick="doLogin(this)">دخول</button> <button class="ghost" onclick="go('register')">اشتراك جديد</button></p>
+<p><button onclick="doLogin(this)">دخول</button> <button class="ghost" onclick="go('register')">اشتراك جديد</button> <button class="ghost" onclick="enterDemo()">دخول المتجر التجريبي</button></p>
+<p><span class="badge soon">للاختبار فقط</span> demo@retail-manager.test · Demo1234</p>
 <p style="color:var(--muted)">دخول مالك المنصة ببريده الرسمي يقوده للوحة المالك فقط، لا لمساحة مشترك. ${db.ownerHash?'':'أول دخول للمالك على هذا الجهاز يضبط كلمة مروره.'}</p></div>`; }
 async function doLogin(btn){ btn.disabled=true; btn.textContent='جارٍ الدخول…';
   const email=$('#l_email').value.trim().toLowerCase(), pass=$('#l_pass').value, fail=m=>{toast(m);btn.disabled=false;btn.textContent='دخول';};
@@ -112,6 +115,19 @@ async function doLogin(btn){ btn.disabled=true; btn.textContent='جارٍ الد
   const u=db.users.find(x=>x.email===email);
   if(!u||u.passHash!==await hash(pass)) return fail('بيانات الدخول غير صحيحة');
   session={userId:u.id}; localStorage.setItem(SES_KEY,JSON.stringify(session)); tab='dashboard'; go('app'); toast('مرحبًا '+u.username); }
+
+
+/* ---------- المتجر التجريبي المعزول ---------- */
+async function seedDemo(){
+  const seed=C.buildDemoData(new Date().toISOString());
+  db.tenants=db.tenants.filter(t=>t.id!==C.DEMO.tenantId);
+  db.users=db.users.filter(u=>u.id!==C.DEMO.userId&&u.email!==C.DEMO.email);
+  COLS.forEach(col=>{ db[col]=(db[col]||[]).filter(r=>r.tenantId!==C.DEMO.tenantId); db[col].push(...seed[col]); });
+  seed.user.passHash=await hash(C.DEMO.password);
+  db.tenants.push(seed.tenant); db.users.push(seed.user); save();
+}
+async function enterDemo(){ await seedDemo(); session={userId:C.DEMO.userId}; localStorage.setItem(SES_KEY,JSON.stringify(session)); cart=[]; tab='dashboard'; go('app'); toast('دخلت المتجر التجريبي — بيانات للاختبار فقط'); }
+function resetDemo(){ confirmDlg('إعادة ضبط المتجر التجريبي','تُستبدل بيانات المتجر التجريبي فقط بنسخة نظيفة، ولا تتأثر أي بيانات حقيقية. متابعة؟',async()=>{ await enterDemo(); toast('أُعيد ضبط المتجر التجريبي'); }); }
 
 /* ---------- لوحة مالك المنصة ---------- */
 function viewOwner(){ if(!isOwner()) return go('login');
@@ -128,7 +144,7 @@ function viewOwner(){ if(!isOwner()) return go('login');
 <button onclick="createCoupon()">إنشاء الكود</button> <span class="badge">يُحفظ بصمته فقط لا نصه</span>
 ${db.coupons.filter(c=>!c.archived).length?`<p>أكواد نشطة: ${db.coupons.filter(c=>!c.archived).map(c=>`<span class="badge">${c.percent}%</span>`).join(' ')}</p>`:'<p>لا أكواد بعد</p>'}</div>
 <h2>المشتركون</h2>${db.tenants.length?`<div class="table-wrap"><table><tr><th>المحل</th><th>المستخدم</th><th>الجوال</th><th>البريد</th><th>الباقة</th><th>الحالة</th><th>إجراء</th></tr>
-${db.tenants.map(t=>{const u=db.users.find(x=>x.tenantId===t.id)||{};return `<tr><td>${esc(t.shop)}</td><td>${esc(u.username||'--')}</td><td>${esc(u.mobile||'--')}</td><td>${esc(u.email||'--')}</td><td>${C.plan(t.plan).name}</td><td>${t.status==='active'?'<span class="badge good">مفعّل</span>':t.status==='pending'?'<span class="badge soon">بانتظار الاعتماد</span>':'<span class="badge bad">مؤرشف</span>'}</td>
+${db.tenants.map(t=>{const u=db.users.find(x=>x.tenantId===t.id)||{};return `<tr><td>${esc(t.shop)} ${t.demo?'<span class="badge soon">تجريبي</span>':''}</td><td>${esc(u.username||'--')}</td><td>${esc(u.mobile||'--')}</td><td>${esc(u.email||'--')}</td><td>${C.plan(t.plan).name}</td><td>${t.status==='active'?'<span class="badge good">مفعّل</span>':t.status==='pending'?'<span class="badge soon">بانتظار الاعتماد</span>':'<span class="badge bad">مؤرشف</span>'}</td>
 <td>${t.status==='pending'?`<button onclick="approveTenant('${t.id}')">اعتماد وتفعيل</button>`:''} ${t.status!=='archived'?`<button class="ghost" onclick="archiveTenant('${t.id}')">أرشفة</button>`:`<button class="ghost" onclick="restoreTenant('${t.id}')">استعادة</button>`}</td></tr>`;}).join('')}</table></div>`:'<div class="empty">لا مشتركين بعد على هذا الجهاز</div>'}
 <h2>البريد الداخلي والدعم</h2>${msgs.length?msgs.map(m=>`<div class="card"><b>${esc(m.fromName)}</b> · ${esc(m.subject)}<p>${esc(m.body)}</p>${m.reply?`<p><span class="badge good">ردك:</span> ${esc(m.reply)}</p>`:`<input id="rep_${m.id}" placeholder="اكتب الرد داخل النظام"><button onclick="replyMsg('${m.id}')">إرسال الرد</button>`} <button class="ghost" onclick="archiveMsg('${m.id}')">أرشفة</button></div>`).join(''):'<div class="empty">لا رسائل دعم بعد</div>'}
 <div class="card"><h3>تواصل جماعي</h3><p>يصل للموافقين على الترويج فقط (${db.tenants.filter(t=>t.promo).length} مشترك).</p><input id="bc" placeholder="نص الرسالة"><button onclick="broadcast()">إرسال داخل النظام</button></div>`; }
@@ -157,7 +173,7 @@ function trialBanner(){ const s=trialInfo(); if(s.key==='none') return '';
   return `<div class="notice">تجربتك المجانية كاملة الخدمات: متبقٍ <b>${s.days} يوم</b>. بعدها يمكنك ترقية الباقة أو تُغلق الخدمات المدفوعة مع بقاء بياناتك والاطلاع والتصدير الأساسي.</div>`; }
 function viewApp(){ const u=me(),t=myTenant(); if(!u||!t) return go('login');
   $('#app').innerHTML=`<h1>${esc(t.shop)}</h1><p><span class="badge good">${esc(u.username)}</span> <span class="badge">${esc(u.mobile)}</span> <span class="badge">${esc(u.email)}</span> <span class="badge">${C.plan(t.plan).name}</span> ${t.status==='pending'?'<span class="badge soon">طلب مدفوع بانتظار اعتماد المالك</span>':''}</p>
-${trialBanner()}${expiryNotice()}
+${t.demo?`<div class="notice"><b>وضع تجريبي للاختبار فقط</b> — كل البيانات موسومة ومعزولة عن أي متجر حقيقي. جرّب البيع والولاء والإرجاع والكاشير والحسابات، ثم أعد الضبط لترجع البيانات كما كانت. <button class="warn" onclick="resetDemo()">إعادة ضبط المتجر التجريبي</button></div>`:''}${trialBanner()}${expiryNotice()}
 <div class="tabs no-print">${TABS.map(([k,n])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${n}</button>`).join('')}</div>
 <div id="tabbody"></div>`;
   ({dashboard:tabDashboard,pos:tabPos,products:()=>crudTab('products'),branches:tabBranches,people:tabPeople,purchases:()=>crudTab('purchases'),finance:tabFinance,service:tabService,loyalty:tabLoyalty,documents:()=>crudTab('documents'),hr:tabHr,reports:tabReports,upgrade:tabUpgrade,support:tabSupport}[tab]||tabDashboard)(); }
@@ -170,7 +186,7 @@ function tabDashboard(){ const inv=active('invoices').filter(i=>i.status!=='retu
 ${[['مبيعات',money(sales)],['ربح المبيعات',money(profit)],['مصروفات',money(exp)],['إيرادات أخرى',money(inc)],['منتجات',active('products').length],['فواتير',inv.length],['أوامر صيانة مفتوحة',active('serviceOrders').filter(o=>o.status!=='done').length],['عملاء',active('customers').length]].map(([n,v])=>`<div class="card"><h3>${n}</h3><div class="kpi">${v}</div></div>`).join('')}</div>
 ${low.length?`<div class="notice">⚠ تنبيه نفاد: ${low.map(p=>esc(p.name)+' ('+C.stockOf(rows('stockMoves'),p.id)+')').join('، ')}</div>`:''}
 ${docs.length?`<div class="notice">⚠ وثائق قاربت الانتهاء: ${docs.map(x=>esc(x.d.name)+' — '+x.s.label).join('، ')}</div>`:''}
-<div class="card"><h3>ابدأ من هنا</h3><p>أضف منتجاتك من «المنتجات والمخزون»، ثم افتح وردية وبِع من «نقطة البيع». كل قيمة هنا من بياناتك الحقيقية فقط.</p>
+${myTenant().demo?`<div class="card"><h3>جولة اختبار سريعة</h3><p>1) نقطة البيع: اختر عميلًا تجريبيًا ومنتجًا، جرّب خصمًا واستبدال نقاط ثم احفظ. 2) أعد فاتورة من قائمة الفواتير لاختبار الإرجاع والمخزون. 3) أغلق الوردية المفتوحة بالنقد المعدود. 4) راجع العملاء والموردين والصيانة والرواتب والتقارير والمالية.</p><button onclick="tab='pos';render()">ابدأ اختبار البيع</button> <button class="ghost" onclick="tab='reports';render()">التقارير والمالية</button></div>`:''}<div class="card"><h3>ابدأ من هنا</h3><p>أضف منتجاتك من «المنتجات والمخزون»، ثم افتح وردية وبِع من «نقطة البيع». كل قيمة هنا من بياناتك الحقيقية فقط.</p>
 <button onclick="tab='products';render()">إضافة منتج</button> <button class="ghost" onclick="tab='pos';render()">نقطة البيع</button></div>`; }
 
 /* ---------- CRUD عام ---------- */
@@ -402,7 +418,7 @@ function printInvoice(id){ const i=db.invoices.find(x=>x.id===id), t=myTenant();
 <h2>${esc(t.shop)}</h2><p>فاتورة ${i.number} · ${new Date(i.at).toLocaleString('ar-SA')} · الدفع: ${esc(i.payment)} ${i.customerName?'· العميل: '+esc(i.customerName):''}</p>
 <table><tr><th>المنتج</th><th>الكمية</th><th>السعر</th><th>المجموع</th></tr>${i.lines.map(l=>`<tr><td>${esc(l.name)}</td><td>${l.qty}</td><td>${money(l.price)}</td><td>${money(l.qty*l.price)}</td></tr>`).join('')}</table>
 <p>المجموع ${money(i.subtotal)} · خصم ${money(i.discount)} · نقاط ${money(i.loyalty)} · ضريبة ${i.taxRate}%: ${money(i.tax)}<br><b>الإجمالي ${money(i.total)}</b></p>
-<p>فاتورة داخلية تجريبية — ليست فوترة معتمدة من هيئة الزكاة والضريبة والجمارك بعد.</p><script>print()<\/script></body></html>`); w.document.close(); }
+<p>${t.demo?'بيانات تجريبية للاختبار فقط — ':''}فاتورة داخلية — ليست فوترة معتمدة من هيئة الزكاة والضريبة والجمارك بعد.</p><script>print()<\/script></body></html>`); w.document.close(); }
 
 /* ---------- العمال والرواتب ---------- */
 function tabHr(){ const emps=active('employees'), att=rows('attendance');
@@ -447,7 +463,7 @@ async function applyUpgradeCoupon(){ const code=$('#up_coupon').value.trim(), m=
   const c=await findCoupon(code);
   if(!c){upgradeCoupon=null;m.textContent='الكود غير صحيح، بلا خصم';m.className='badge bad';return;}
   upgradeCoupon=c; m.textContent='خصم '+c.percent+'% مطبق'; m.className='badge good'; }
-function upgradeTo(planId){ const t=myTenant(), p=C.plan(planId), price=C.applyCoupon(p.price,upgradeCoupon);
+function upgradeTo(planId){ const t=myTenant(); if(t.demo) return toast('الحساب التجريبي للاختبار فقط، لا تُنفذ ترقية حقيقية منه');, p=C.plan(planId), price=C.applyCoupon(p.price,upgradeCoupon);
   if(planId===t.plan&&p.price===0) return toast('هذه باقتك الحالية');
   confirmDlg('ترقية / تجديد إلى '+p.name,`المبلغ بعد الخصم ${money(price.final)}${price.final>0?' ويُسجل طلبًا بانتظار اعتماد مالك المنصة':' ويُفعَّل فورًا'}. متابعة؟`,()=>{
     t.plan=planId; t.endsAt=p.days?new Date(Date.now()+p.days*864e5).toISOString().slice(0,10):null;
@@ -460,7 +476,7 @@ function tabSupport(){ const t=myTenant(), msgs=rows('messages').filter(m=>!m.ar
 <label>الموضوع</label><input id="sup_sub"><label>الرسالة</label><textarea id="sup_body" rows="4"></textarea>
 <button onclick="sendSupport()">إرسال داخل النظام</button></div>
 ${msgs.length?msgs.slice().reverse().map(m=>`<div class="card"><b>${esc(m.fromName)}</b> · ${esc(m.subject)}<p>${esc(m.body)}</p>${m.reply?`<p><span class="badge good">رد المالك:</span> ${esc(m.reply)}</p>`:''}<button class="ghost" onclick="archiveRow('messages','${m.id}')">أرشفة</button></div>`).join(''):'<div class="empty">لا رسائل بعد</div>'}`; }
-function sendSupport(){ const t=myTenant(), u=me(), sub=$('#sup_sub').value.trim(), body=$('#sup_body').value.trim();
+function sendSupport(){ const t=myTenant(); if(t.demo) return toast('الحساب التجريبي للاختبار فقط، لا تُرسل رسائل دعم حقيقية منه');, u=me(), sub=$('#sup_sub').value.trim(), body=$('#sup_body').value.trim();
   if(!sub||!body) return toast('أدخل الموضوع والرسالة');
   db.messages.push({id:C.uid('m'),tenantId:t.id,fromName:u.username+' — '+t.shop,subject:sub,body,reply:'',archived:false,at:new Date().toISOString()});
   save(); toast('أُرسلت رسالتك لمالك المنصة داخل النظام'); render(); }
