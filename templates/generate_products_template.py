@@ -72,7 +72,7 @@ ws.merge_cells("A3:K3")
 c = ws["A3"]; c.value = "عند الاستيراد: الحد الأقصى 512 كيلوبايت، الباركود المكرر يُتخطى مع تقرير، والكمية الافتتاحية تدخل المستودع الرئيسي"; c.font = Font(name="Calibri", size=11, color="5D7A74"); c.alignment = center; c.protection = locked
 ws.row_dimensions[3].height = 24
 
-headers = ["اسم المنتج", "الباركود", "الفئة", "سعر البيع", "التكلفة", "الكمية الافتتاحية", "حد التنبيه", "هامش الربح", "قيمة المخزون بالتكلفة", "قيمة المخزون بسعر البيع", "حالة المخزون"]
+headers = ["اسم المنتج", "الباركود", "الفئة", "سعر البيع شامل الضريبة", "التكلفة", "الكمية الافتتاحية", "حد التنبيه", "هامش الربح بعد استخراج الضريبة", "قيمة المخزون بالتكلفة", "قيمة المخزون بسعر البيع شامل الضريبة", "حالة المخزون"]
 for col, h in enumerate(headers, 1):
     c = ws.cell(row=4, column=col, value=h)
     c.font = Font(name="Calibri", size=12, bold=True, color=WHITE)
@@ -92,7 +92,7 @@ for r, product in enumerate(PRODUCTS, 5):
         if col in (4, 5): c.number_format = '#,##0.00 "ر.س"'
         if col in (6, 7): c.number_format = '#,##0'
     formulas = {
-        8: f'=IF(D{r}=0,0,(D{r}-E{r})/D{r})',
+        8: f'=IF(D{r}=0,0,(D{r}/(1+الملخص!$B$11)-E{r})/(D{r}/(1+الملخص!$B$11)))',
         9: f'=F{r}*E{r}',
         10: f'=F{r}*D{r}',
         11: f'=IF(A{r}="","",IF(F{r}<=G{r},"⚠ تنبيه نفاد","جيد"))',
@@ -110,7 +110,7 @@ c = ws.cell(row=total_row, column=1, value="الإجمالي (20 منتجًا م
 c.font = Font(name="Calibri", size=13, bold=True, color=WHITE); c.fill = PatternFill("solid", fgColor=DARK); c.alignment = center; c.border = border; c.protection = locked
 for col in (2, 3):
     c = ws.cell(row=total_row, column=col); c.fill = PatternFill("solid", fgColor=DARK); c.border = border; c.protection = locked
-total_formulas = {4: "=SUM(D5:D24)", 5: "=SUM(E5:E24)", 6: "=SUM(F5:F24)", 7: "=SUM(G5:G24)", 8: "=IF(J25=0,0,(J25-I25)/J25)", 9: "=SUM(I5:I24)", 10: "=SUM(J5:J24)", 11: '=COUNTIF(K5:K24,"⚠ تنبيه نفاد")&" تنبيه"'}
+total_formulas = {4: "=SUM(D5:D24)", 5: "=SUM(E5:E24)", 6: "=SUM(F5:F24)", 7: "=SUM(G5:G24)", 8: "=IF(J25=0,0,(J25/(1+الملخص!$B$11)-I25)/(J25/(1+الملخص!$B$11)))", 9: "=SUM(I5:I24)", 10: "=SUM(J5:J24)", 11: '=COUNTIF(K5:K24,"⚠ تنبيه نفاد")&" تنبيه"'}
 for col, formula in total_formulas.items():
     c = ws.cell(row=total_row, column=col, value=formula)
     c.font = Font(name="Calibri", size=12, bold=True, color=WHITE); c.fill = PatternFill("solid", fgColor=DARK)
@@ -135,12 +135,13 @@ info.merge_cells("A1:B1")
 c = info["A1"]; c.value = "تعليمات استخدام قالب المنتجات"; c.font = Font(name="Calibri", size=20, bold=True, color=WHITE); c.fill = PatternFill("solid", fgColor=TEAL); c.alignment = center; c.protection = locked
 info.row_dimensions[1].height = 40
 instructions = [
-    ("1. عدّل الأصفر فقط", "الخلايا الصفراء في ورقة «المنتجات» للإدخال: الاسم والباركود والفئة وسعر البيع والتكلفة والكمية الافتتاحية وحد التنبيه."),
+    ("1. عدّل الأصفر فقط", "الخلايا الصفراء في ورقة «المنتجات» للإدخال: الاسم والباركود والفئة وسعر البيع شامل الضريبة والتكلفة والكمية الافتتاحية وحد التنبيه. سعر البيع هو ما يدفعه العميل؛ تُستخرج الضريبة منه ولا تُضاف فوقه."),
     ("2. الأخضر تلقائي", "هامش الربح وقيمة المخزون وحالة التنبيه والإجماليات حسابات جاهزة مقفلة، ومعادلاتها مخفية ولا تظهر في شريط الصيغة."),
     ("3. الأمثلة العشرون", "استبدل المنتجات العشرين المثال بمنتجات محلك، أو عدّلها. اترك الباركود نصًا حتى لا تضيع الأصفار في أوله."),
     ("4. الاستيراد", "من متجري المتكامل افتح «المنتجات والمخزون» ثم ارفع هذا الملف XLSX. الحد الأقصى للتجربة 512 كيلوبايت."),
     ("5. الأخطاء والتكرار", "الباركود المكرر والصفوف الناقصة أو غير الرقمية تُتخطى ويظهر تقرير برقم الصف، والكمية الافتتاحية تدخل المستودع الرئيسي."),
-    ("6. الحماية", "الورقة محمية حتى لا تُكسر الحسابات بالخطأ. لا تغيّر أسماء الأعمدة أو ترتيبها قبل الاستيراد."),
+    ("6. الضريبة", "نسبة الضريبة المستخرجة في ورقة «الملخص» افتراضيًا 15% للمسجل ضريبيًا. إن لم تكن مسجلًا برقم ضريبي صحيح فاجعلها 0%؛ فلن تُستخدم الضريبة في النظام."),
+    ("7. الحماية", "الورقة محمية حتى لا تُكسر الحسابات بالخطأ. لا تغيّر أسماء الأعمدة أو ترتيبها قبل الاستيراد."),
 ]
 for r, (a, b) in enumerate(instructions, 3):
     info.row_dimensions[r].height = 42
@@ -149,7 +150,7 @@ for r, (a, b) in enumerate(instructions, 3):
         c.font = Font(name="Calibri", size=13, bold=(col == 1), color=DARK)
         c.fill = PatternFill("solid", fgColor=SOFT if col == 1 else WHITE)
         c.alignment = right; c.border = border; c.protection = locked
-info.print_area = "A1:B8"
+info.print_area = "A1:B9"
 
 # Summary
 summary.column_dimensions["A"].width = 42
@@ -161,16 +162,31 @@ rows = [
     ("عدد المنتجات", "=COUNTA(المنتجات!A5:A24)", '#,##0'),
     ("إجمالي الكمية الافتتاحية", "=المنتجات!F25", '#,##0'),
     ("قيمة المخزون بالتكلفة", "=المنتجات!I25", '#,##0.00 "ر.س"'),
-    ("قيمة المخزون بسعر البيع", "=المنتجات!J25", '#,##0.00 "ر.س"'),
-    ("الربح المتوقع من المخزون", "=B6-B5", '#,##0.00 "ر.س"'),
-    ("هامش الربح العام", "=المنتجات!H25", '0.0%'),
+    ("قيمة المخزون بسعر البيع شامل الضريبة", "=المنتجات!J25", '#,##0.00 "ر.س"'),
+    ("الربح المتوقع بعد استخراج الضريبة", "=B6/(1+B11)-B5", '#,##0.00 "ر.س"'),
+    ("هامش الربح العام بعد استخراج الضريبة", "=المنتجات!H25", '0.0%'),
     ("منتجات عند حد التنبيه أو أقل", '=COUNTIF(المنتجات!K5:K24,"⚠ تنبيه نفاد")', '#,##0'),
 ]
 for r, (label, formula, fmt) in enumerate(rows, 3):
     summary.row_dimensions[r].height = 30
     c = summary.cell(row=r, column=1, value=label); c.font = Font(name="Calibri", size=13, bold=True, color=DARK); c.fill = PatternFill("solid", fgColor=SOFT); c.alignment = right; c.border = border; c.protection = locked
     c = summary.cell(row=r, column=2, value=formula); c.font = Font(name="Calibri", size=14, bold=True, color=DARK); c.fill = PatternFill("solid", fgColor=GREEN); c.alignment = center; c.border = border; c.protection = locked_hidden; c.number_format = fmt
-summary.print_area = "A1:B9"
+# Extracted VAT controls (rate is the only unlocked summary input)
+summary.row_dimensions[10].height = 30
+c = summary.cell(row=10, column=1, value="الضريبة المستخرجة من قيمة المخزون")
+c.font = Font(name="Calibri", size=13, bold=True, color=DARK); c.fill = PatternFill("solid", fgColor=SOFT); c.alignment = right; c.border = border; c.protection = locked
+c = summary.cell(row=10, column=2, value="=B6-B6/(1+B11)")
+c.font = Font(name="Calibri", size=14, bold=True, color=DARK); c.fill = PatternFill("solid", fgColor=GREEN); c.alignment = center; c.border = border; c.protection = locked_hidden; c.number_format = '#,##0.00 "ر.س"'
+summary.row_dimensions[11].height = 30
+c = summary.cell(row=11, column=1, value="نسبة الضريبة المستخرجة (15% للمسجل، 0% لغير المسجل)")
+c.font = Font(name="Calibri", size=13, bold=True, color=DARK); c.fill = PatternFill("solid", fgColor=SOFT); c.alignment = right; c.border = border; c.protection = locked
+c = summary.cell(row=11, column=2, value=0.15)
+c.font = Font(name="Calibri", size=14, bold=True, color=DARK); c.fill = PatternFill("solid", fgColor=YELLOW); c.alignment = center; c.border = border; c.protection = unlocked; c.number_format = '0.0%'
+summary.merge_cells("A12:B12")
+c = summary.cell(row=12, column=1, value="سعر البيع شامل الضريبة: يدفع العميل السعر المعروض، وتُستخرج الضريبة منه ولا تُضاف فوقه")
+c.font = Font(name="Calibri", size=12, bold=True, color=DARK); c.fill = PatternFill("solid", fgColor="FDF0D8"); c.alignment = center; c.border = border; c.protection = locked
+summary.row_dimensions[12].height = 34
+summary.print_area = "A1:B12"
 
 for sheet in (ws, info, summary):
     sheet.protection.sheet = True

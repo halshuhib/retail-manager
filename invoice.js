@@ -1249,10 +1249,10 @@ function invoiceHtml(m){
   +(m.originalNumber?'<div class="linked">مرتبط بالفاتورة الأصلية: <b dir="ltr">'+esc(m.originalNumber)+'</b></div>':'')
   +'<section class="meta-grid"><div><h2>بيانات البائع</h2>'+row('اسم المنشأة',m.seller.name)+row('العنوان',m.seller.address)+row('رقم السجل التجاري',m.seller.commercialRegister)+(m.taxRegistered?row('الرقم الضريبي',m.seller.vatNumber):'')+(m.branch?row('الفرع',m.branch):'')+'</div>'
   +'<div><h2>بيانات الإصدار والعميل</h2>'+row('تاريخ ووقت الإصدار',dateTime(m.issuedAt))+row('العميل',m.customer.name||'عميل نقدي')+(m.customer.mobile?row('رقم جوال العميل / الولاء',m.customer.mobile):'')+(m.customer.vatNumber?row('الرقم الضريبي للعميل',m.customer.vatNumber):'')+(m.customer.address?row('عنوان العميل',m.customer.address):'')+row('طريقة الدفع',m.payment)+'</div></section>'
-  +'<div class="table-wrap"><table><thead><tr><th>#</th><th>الصنف</th><th>الكمية</th><th>سعر الوحدة قبل الضريبة</th><th>المبلغ قبل الضريبة</th></tr></thead><tbody>'+lines+'</tbody></table></div>'
+  +'<div class="table-wrap"><table><thead><tr><th>#</th><th>الصنف</th><th>الكمية</th><th>'+(m.taxRegistered?'سعر الوحدة شامل الضريبة':'سعر الوحدة')+'</th><th>'+(m.taxRegistered?'المبلغ شامل الضريبة':'المبلغ')+'</th></tr></thead><tbody>'+lines+'</tbody></table></div>'
   +'<section class="totals-wrap">'+(m.taxRegistered?'<div class="qr-box">'+qrSvg(m.qrPayload,168)+'<p>امسح الرمز للتحقق من بيانات الفاتورة الأساسية</p></div>':'<div></div>')+'<div class="totals">'
-  +row('المجموع قبل الخصم',money(m.subtotal))+row('الخصم',money(m.discount))+(m.loyalty?row('استبدال نقاط الولاء',money(m.loyalty)):'')
-  +(m.taxRegistered?row('المبلغ الخاضع لضريبة القيمة المضافة',money(m.taxable))+row('ضريبة القيمة المضافة ('+m.taxRate+'%)',money(m.tax)):'')
+  +row(m.taxRegistered?'المجموع شامل الضريبة قبل الخصم':'المجموع قبل الخصم',money(m.subtotal))+row('الخصم',money(m.discount))+(m.loyalty?row('استبدال نقاط الولاء',money(m.loyalty)):'')
+  +(m.taxRegistered?row('المبلغ الخاضع لضريبة القيمة المضافة',money(m.taxable))+row('ضريبة القيمة المضافة المستخرجة ('+m.taxRate+'%)',money(m.tax)):'')
   +'<div class="grand"><span>'+(m.taxRegistered?'الإجمالي شامل الضريبة':'الإجمالي')+'</span><b>'+money(m.total)+'</b></div>'
   +row('المدفوع',money(m.paid))+row('المتبقي',money(m.remaining))+(m.change?row('الباقي للعميل',money(m.change)):'')
   +'</div></section>'

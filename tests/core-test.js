@@ -1,8 +1,10 @@
 const C=require('../core.js'); const assert=require('assert');
 // فاتورة: بيع وخصم ونقاط وضريبة وربح
 let t=C.invoiceTotals([{qty:2,price:100,cost:60},{qty:1,price:50,cost:30}],{discount:25,loyaltyRedeem:10,taxRate:15});
-assert.strictEqual(t.subtotal,250); assert.strictEqual(t.taxable,215); assert.strictEqual(t.tax,32.25);
-assert.strictEqual(t.total,247.25); assert.strictEqual(t.profit,65);
+assert.strictEqual(t.subtotal,250); assert.strictEqual(t.taxable,186.96); assert.strictEqual(t.tax,28.04);
+assert.strictEqual(t.total,215); assert.strictEqual(t.profit,36.96); assert.strictEqual(t.priceIncludesTax,true);
+let headphones=C.invoiceTotals([{qty:1,price:199,cost:120}],{taxRate:15});
+assert.deepStrictEqual([headphones.total,headphones.taxable,headphones.tax],[199,173.04,25.96]);
 // مخزون وتحويل ومرتجع
 let moves=[{productId:'p1',warehouseId:'w1',qty:20},{productId:'p1',warehouseId:'w1',qty:-3},{productId:'p1',warehouseId:'w2',qty:5},{productId:'p1',warehouseId:'w1',qty:1}];
 assert.strictEqual(C.stockOf(moves,'p1'),23); assert.strictEqual(C.stockOf(moves,'p1','w1'),18);
@@ -16,7 +18,7 @@ assert.strictEqual(C.expiryStatus('2026-12-01',new Date('2026-12-18')).key,'expi
 assert.strictEqual(C.applyCoupon(1199,null).final,1199);
 assert.strictEqual(C.applyCoupon(1199,{percent:100}).final,0);
 // ولاء وعزل tenants
-assert.strictEqual(C.loyaltyEarn(247.25,1),2);
+assert.strictEqual(C.loyaltyEarn(215,1),2);
 assert.strictEqual(C.tenantRows([{tenantId:'a'},{tenantId:'b'}],'a').length,1);
 // تحقق جوال وكلمة مرور
 assert.ok(C.validMobile('0512345678')&&C.validMobile('+966512345678')&&!C.validMobile('123'));
@@ -32,7 +34,7 @@ let parsed=C.parseCsv('الاسم,الباركود,السعر\n"منتج, خاص
 assert.strictEqual(parsed.length,3); assert.strictEqual(parsed[1][0],'منتج, خاص');
 assert.strictEqual(C.csvCell('=SUM(A1)'),'\"\'=SUM(A1)\"');
 assert.strictEqual(C.planLimit('growth','branches'),3); assert.strictEqual(C.planLimit('free','products'),100);
-assert.strictEqual(C.VERSION,'1.7.0');
+assert.strictEqual(C.VERSION,'1.8.0');
 
 // الجوال مفتاح أساسي موحّد: صيغ متعددة لعميل واحد، وموافقة قبل الحفظ
 assert.strictEqual(C.normalizeSaudiMobile('0500000011'),'+966500000011');
@@ -62,9 +64,9 @@ assert.strictEqual(newCust.points,4);
 let redeemTotals=C.invoiceTotals([{qty:1,price:100,cost:60}],{loyaltyRedeem:4,taxRate:15});
 let redeemEarned=C.loyaltyEarn(redeemTotals.total,2);
 newCust.points=Math.max(0,newCust.points-redeemTotals.loyalty)+redeemEarned;
-assert.strictEqual(newCust.points,2);
+assert.strictEqual(newCust.points,1);
 let returnAdj=C.reverseLoyaltyOnReturn(newCust,{loyaltyRedeemed:redeemTotals.loyalty,loyaltyEarned:redeemEarned},2);
-assert.deepStrictEqual(returnAdj,{redeemed:4,earned:2,net:2}); assert.strictEqual(newCust.points,4);
+assert.deepStrictEqual(returnAdj,{redeemed:4,earned:1,net:3}); assert.strictEqual(newCust.points,4);
 console.log('ALL RETAIL CORE TESTS PASSED');
 // قالب Excel الحقيقي مضمّن وقابل للاستيراد XLSX
 const fs=require('fs'), vm=require('vm'), ctx={window:{}}; vm.createContext(ctx);

@@ -18,7 +18,7 @@ assert.deepStrictEqual(
 assert.strictEqual(C.validVatNumber('٣٠٠٠٠٠٠٠٠٠٠٠٠٠٣'),true);
 assert.strictEqual(C.validVatNumber('300000000000004'),false);
 let vatTotals=C.invoiceTotals([{qty:2,price:100,cost:60}],{taxRate:C.effectiveTaxRate({vatNumber:'300000000000003',taxRate:0})});
-assert.strictEqual(vatTotals.tax,30); assert.strictEqual(vatTotals.total,230);
+assert.strictEqual(vatTotals.taxable,173.91); assert.strictEqual(vatTotals.tax,26.09); assert.strictEqual(vatTotals.total,200);
 
 const demo=C.buildDemoData('2026-12-18T09:00:00Z');
 const inv=demo.invoices[0];
@@ -32,19 +32,19 @@ assert.deepStrictEqual(C.decodeZatcaTlv(model.qrPayload),{
   '1':'متجر تجريبي — للاختبار فقط',
   '2':'300000000000003',
   '3':'2026-12-17T09:00:00Z',
-  '4':'353.05',
-  '5':'46.05'
+  '4':'307.00',
+  '5':'40.04'
 });
 const matrix=I.qrMatrix(model.qrPayload);
 assert.ok(matrix.length>=21&&matrix.every(row=>row.length===matrix.length));
 const html=I.invoiceDocument(model);
-for(const needle of ['فاتورة ضريبية مبسطة','رقم السجل التجاري','الرقم الضريبي','المبلغ الخاضع لضريبة القيمة المضافة','ضريبة القيمة المضافة (15%)','الإجمالي شامل الضريبة','طباعة / حفظ PDF','مشاركة','لا يعني هذا اعتمادًا أو ربطًا رسميًا'])
+for(const needle of ['فاتورة ضريبية مبسطة','رقم السجل التجاري','الرقم الضريبي','المبلغ الخاضع لضريبة القيمة المضافة','ضريبة القيمة المضافة المستخرجة (15%)','سعر الوحدة شامل الضريبة','المجموع شامل الضريبة قبل الخصم','الإجمالي شامل الضريبة','طباعة / حفظ PDF','مشاركة','لا يعني هذا اعتمادًا أو ربطًا رسميًا'])
   assert.ok(html.includes(needle),needle);
 assert.ok(html.includes('<svg class="qr"'));
 
 // غير المسجل: فاتورة بيع، لا ضريبة ولا QR ولا عنوان ضريبي
 const noVatTenant={...demo.tenant,vatNumber:'',taxRate:15};
-const noVatInvoice={...inv,sellerVatNumber:'',taxRate:15,tax:46.05,total:307};
+const noVatInvoice={...inv,sellerVatNumber:'',taxRate:15,tax:40.04,total:307};
 const noVatModel=C.simplifiedInvoiceModel(noVatTenant,noVatInvoice,demo.branches[0]);
 assert.strictEqual(noVatModel.title,'فاتورة بيع');
 assert.strictEqual(noVatModel.taxRegistered,false);

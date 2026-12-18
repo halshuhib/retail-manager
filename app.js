@@ -42,17 +42,17 @@ function viewHome(){ $('#app').innerHTML=`
 <p>فروع ومستودعات ونقطة بيع ومخزون وصيانة وتركيبات وضمان وولاء وعروض وعمال ورواتب وسجلات وتقارير — بالعربية وببساطة، دون خبرة تقنية.</p>
 <p><span class="badge good">تجربة مجانية 14 يومًا كاملة</span></p><p><button onclick="go('register')">ابدأ مجانًا</button> <button class="ghost" onclick="enterDemo()">جرّب متجرًا جاهزًا بالمنتجات</button> <button class="ghost" onclick="go('plans')">شاهد الباقات</button></p>
 <div class="notice"><b>حساب تجريبي جاهز للاختبار فقط:</b> منتجات ومخزون وعملاء ولاء وكاشير ووردية ومبيعات ومرتجع وصيانة ورواتب ومالية. بياناته موسومة ومعزولة ولا تختلط بمتجر حقيقي. الدخول بضغطة واحدة كمالك تجريبي، أو جرّب حسابات الأدوار بنفس كلمة المرور <b>Demo1234</b>: كبير المحاسبين <b>chief@retail-manager.test</b>، المحاسب <b>accountant@retail-manager.test</b>، الكاشير <b>cashier@retail-manager.test</b>، الفني <b>technician@retail-manager.test</b>.</div>
-<div class="notice">نسخة تجريبية تعمل محليًا في متصفحك الآن بصفر تكلفة، وبمعمارية قابلة للنقل لاحقًا لقاعدة بيانات مدفوعة بعد الاشتراكات. الفاتورة الضريبية المبسطة بشكلها ومحتواها وQR TLV عند وجود رقم ضريبي صحيح، والضريبة إجبارية للمسجل ولا تُستخدم لغير المسجل؛ وليس هذا اعتمادًا أو ربطًا رسميًا مع هيئة الزكاة والضريبة والجمارك بعد، ولا بيع أو قبض قبل إعلان فتح الدفع.</div></section>
+<div class="notice">نسخة تجريبية تعمل محليًا في متصفحك الآن بصفر تكلفة، وبمعمارية قابلة للنقل لاحقًا لقاعدة بيانات مدفوعة بعد الاشتراكات. سعر البيع شامل الضريبة وتُستخرج منه عند وجود رقم ضريبي صحيح، والفاتورة الضريبية المبسطة بشكلها ومحتواها وQR TLV، والضريبة إجبارية للمسجل ولا تُستخدم لغير المسجل؛ وليس هذا اعتمادًا أو ربطًا رسميًا مع هيئة الزكاة والضريبة والجمارك بعد، ولا بيع أو قبض قبل إعلان فتح الدفع.</div></section>
 <div class="grid">${[['🧾 نقطة بيع وورديات','بيع نقدي وشبكة وآجل ومرتجع وإقفال كاشير'],['📦 مخزون ومستودعات','باركود وتحويل وجرد وتنبيه نفاد'],['🔧 صيانة وضمان','أوامر عمل وفنيون وقطع وتركيبات'],['🎁 ولاء وعروض','نقاط وكوبونات وخصومات'],['👥 عمال ورواتب','حضور وإجازات ومسير رواتب'],['📊 تقارير','ربح ومبيعات وتصدير Excel وطباعة']].map(([t,d])=>`<div class="card"><h3>${t}</h3><p>${d}</p></div>`).join('')}</div>
 <h2>خدمات مجانية دون حساب</h2>
 <div class="grid">
-<div class="card"><h3>حاسبة هامش الربح</h3><label>سعر البيع</label><input id="fp" type="number" min="0"><label>التكلفة</label><input id="fc" type="number" min="0"><button onclick="freeMargin()">احسب</button><p id="fr"></p></div>
-<div class="card"><h3>حاسبة الضريبة</h3><label>المبلغ قبل الضريبة</label><input id="tp" type="number" min="0"><label>النسبة %</label><input id="tr" type="number" value="15" min="0"><button onclick="freeTax()">احسب</button><p id="tfr"></p></div>
+<div class="card"><h3>حاسبة هامش الربح</h3><label>سعر البيع شامل الضريبة</label><input id="fp" type="number" min="0"><label>التكلفة</label><input id="fc" type="number" min="0"><button onclick="freeMargin()">احسب</button><p id="fr"></p></div>
+<div class="card"><h3>حاسبة استخراج الضريبة</h3><label>سعر البيع شامل الضريبة</label><input id="tp" type="number" min="0" placeholder="مثال: 199"><label>النسبة %</label><input id="tr" type="number" value="15" min="0"><button onclick="freeTax()">استخرج الضريبة</button><p id="tfr"></p></div>
 <div class="card"><h3>قالب منتجات Excel جاهز</h3><p>ملف XLSX حقيقي منسق عربي RTL: 20 منتجًا مثالًا، تعليمات وملخص، وحسابات مقفلة ومخفية المعادلات.</p><button onclick="downloadTemplate()">تنزيل قالب Excel</button></div>
 <div class="card"><h3>فحص جاهزية محلك</h3>${['سجل تجاري سارٍ','تراخيص البلدية والدفاع المدني','قائمة منتجات وباركود','جرد افتتاحي','ملفات عمال ورواتب'].map((x,i)=>`<label style="display:block"><input type="checkbox" style="width:auto" onchange="readiness()"> ${x}</label>`).join('')}<p id="rfr"></p></div>
 </div>`; }
-function freeMargin(){ const m=C.margin($('#fp').value,$('#fc').value); $('#fr').innerHTML=`الربح: <b>${money(m.profit)}</b> · الهامش: <b>${m.pct}%</b>`; }
-function freeTax(){ const p=Number($('#tp').value)||0,r=Number($('#tr').value)||0; $('#tfr').innerHTML=`الضريبة: <b>${money(p*r/100)}</b> · الإجمالي: <b>${money(p+p*r/100)}</b>`; }
+function freeMargin(){ const m=C.margin($('#fp').value,$('#fc').value,15); $('#fr').innerHTML=`الخاضع للضريبة: <b>${money(m.net)}</b> · الضريبة المستخرجة: <b>${money(m.tax)}</b><br>الربح بعد استخراج الضريبة: <b>${money(m.profit)}</b> · الهامش: <b>${m.pct}%</b>`; }
+function freeTax(){ const p=Number($('#tp').value)||0,r=Number($('#tr').value)||0,net=r?p/(1+r/100):p,tax=p-net; $('#tfr').innerHTML=`يدفع العميل: <b>${money(p)}</b> · الخاضع للضريبة: <b>${money(net)}</b> · الضريبة المستخرجة: <b>${money(tax)}</b>`; }
 function readiness(){ const n=document.querySelectorAll('#app input[type=checkbox]:checked').length; $('#rfr').textContent=`جاهز في ${n} من 5 بنود`+(n===5?' — ممتاز، ابدأ مجانًا':''); }
 function download(name,text,type){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['\ufeff'+text],{type:type||'text/csv;charset=utf-8'})); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000); }
 function downloadTemplate(){ const b64=window.RETAIL_PRODUCTS_TEMPLATE_XLSX_B64; if(!b64) return toast('تعذر تجهيز قالب Excel، حدّث الصفحة ثم حاول');
@@ -204,7 +204,7 @@ function tabDashboard(){ const inv=active('invoices').filter(i=>i.status!=='retu
   <tr><td>محاسب</td><td>accountant@retail-manager.test</td><td>قيود المالية والمشتريات والتقارير</td><td>الرواتب والإعدادات ونقطة البيع</td></tr>
   <tr><td>كاشير</td><td>cashier@retail-manager.test</td><td>البيع والولاء بالجوال وورديته بفرعه</td><td>الحسابات والرواتب والإعدادات والتقارير</td></tr>
   <tr><td>فني صيانة</td><td>technician@retail-manager.test</td><td>الصيانة والتركيب والضمان</td><td>المالية والرواتب والإعدادات</td></tr></table></div></div>`:''}<div class="grid">
-${[['مبيعات',money(sales)],['ربح المبيعات',money(profit)],['مصروفات',money(exp)],['إيرادات أخرى',money(inc)],['منتجات',active('products').length],['فواتير',inv.length],['أوامر صيانة مفتوحة',active('serviceOrders').filter(o=>o.status!=='done').length],['عملاء',active('customers').length]].map(([n,v])=>`<div class="card"><h3>${n}</h3><div class="kpi">${v}</div></div>`).join('')}</div>
+${[['مبيعات شاملة الضريبة',money(sales)],['ربح المبيعات بعد استخراج الضريبة',money(profit)],['مصروفات',money(exp)],['إيرادات أخرى',money(inc)],['منتجات',active('products').length],['فواتير',inv.length],['أوامر صيانة مفتوحة',active('serviceOrders').filter(o=>o.status!=='done').length],['عملاء',active('customers').length]].map(([n,v])=>`<div class="card"><h3>${n}</h3><div class="kpi">${v}</div></div>`).join('')}</div>
 ${low.length?`<div class="notice">⚠ تنبيه نفاد: ${low.map(p=>esc(p.name)+' ('+C.stockOf(rows('stockMoves'),p.id)+')').join('، ')}</div>`:''}
 ${docs.length?`<div class="notice">⚠ وثائق قاربت الانتهاء: ${docs.map(x=>esc(x.d.name)+' — '+x.s.label).join('، ')}</div>`:''}
 ${myTenant().demo?`<div class="card"><h3>جولة اختبار سريعة</h3><p>1) نقطة البيع: اسأل العميل عن جواله وابحث بـ0500000011 لأبو فهد، أو جرّب رقمًا جديدًا ووافق/ارفض الانضمام، ثم بِع واستبدل النقاط. 2) أعد فاتورة من قائمة الفواتير لاختبار الإرجاع والمخزون. 3) أغلق الوردية المفتوحة بالنقد المعدود. 4) راجع العملاء والموردين والصيانة والرواتب والتقارير والمالية.</p><button onclick="tab='pos';render()">ابدأ اختبار البيع</button> <button class="ghost" onclick="tab='reports';render()">التقارير والمالية</button></div>`:''}<div class="card"><h3>ابدأ من هنا</h3><p>أضف منتجاتك من «المنتجات والمخزون»، ثم افتح وردية وبِع من «نقطة البيع». كل قيمة هنا من بياناتك الحقيقية فقط.</p>
@@ -212,7 +212,7 @@ ${myTenant().demo?`<div class="card"><h3>جولة اختبار سريعة</h3><p
 
 /* ---------- CRUD عام ---------- */
 const SCHEMAS={
- products:{title:'المنتجات والمخزون',fields:[['name','اسم المنتج *'],['barcode','الباركود'],['category','الفئة'],['price','سعر البيع','number'],['cost','التكلفة','number'],['minStock','حد تنبيه النفاد','number'],['warrantyMonths','ضمان بالأشهر','number']],cols:['name','barcode','category','price','cost']},
+ products:{title:'المنتجات والمخزون',fields:[['name','اسم المنتج *'],['barcode','الباركود'],['category','الفئة'],['price','سعر البيع شامل الضريبة','number'],['cost','التكلفة','number'],['minStock','حد تنبيه النفاد','number'],['warrantyMonths','ضمان بالأشهر','number']],cols:['name','barcode','category','price','cost']},
  branches:{title:'الفروع',fields:[['name','اسم الفرع *'],['city','المدينة'],['phone','جوال الفرع'],['address','عنوان الفرع للفاتورة'],['commercialRegister','رقم السجل التجاري للفرع (10 أرقام)']],cols:['name','city','phone','address','commercialRegister']},
  warehouses:{title:'المستودعات',fields:[['name','اسم المستودع *'],['branch','الفرع']],cols:['name','branch']},
  customers:{title:'العملاء — الجوال هو المفتاح الأساسي',fields:[['mobile','رقم الجوال * (المفتاح الأساسي)'],['name','اسم العميل (اختياري)'],['creditLimit','حد الائتمان','number'],['vatNumber','الرقم الضريبي للعميل إن وجد'],['address','عنوان العميل']],cols:['mobile','name','creditLimit','points','vatNumber']},
@@ -228,7 +228,7 @@ const SCHEMAS={
  attendance:{title:'الحضور',fields:[['employeeName','العامل *'],['date','التاريخ','date'],['status','الحالة','select:present,absent,late']],cols:['employeeName','date','status']},
  leaves:{title:'الإجازات',fields:[['employeeName','العامل *'],['from','من','date'],['to','إلى','date'],['type','النوع','select:سنوية,مرضية,اضطرارية']],cols:['employeeName','from','to','type']}
 };
-const COL_LABEL={name:'الاسم',barcode:'الباركود',category:'الفئة',price:'السعر',cost:'التكلفة',city:'المدينة',phone:'الجوال',branch:'الفرع',mobile:'الجوال',creditLimit:'حد الائتمان',points:'نقاط الولاء',terms:'الآجل',supplier:'المورد',product:'المنتج',qty:'الكمية',amount:'المبلغ',due:'الاستحقاق',status:'الحالة',date:'التاريخ',customer:'العميل',device:'الجهاز',type:'النوع',technician:'الفني',serial:'التسلسلي',ends:'ينتهي',provider:'الضمان',code:'الكود',percent:'خصم %',number:'الرقم',issuer:'الجهة',expiry:'الانتهاء',job:'الوظيفة',salary:'الراتب',allowances:'البدلات',docExpiry:'انتهاء الوثيقة',employeeName:'العامل',from:'من',to:'إلى',address:'العنوان',commercialRegister:'السجل التجاري',vatNumber:'الرقم الضريبي'};
+const COL_LABEL={name:'الاسم',barcode:'الباركود',category:'الفئة',price:'سعر البيع شامل الضريبة',cost:'التكلفة',city:'المدينة',phone:'الجوال',branch:'الفرع',mobile:'الجوال',creditLimit:'حد الائتمان',points:'نقاط الولاء',terms:'الآجل',supplier:'المورد',product:'المنتج',qty:'الكمية',amount:'المبلغ',due:'الاستحقاق',status:'الحالة',date:'التاريخ',customer:'العميل',device:'الجهاز',type:'النوع',technician:'الفني',serial:'التسلسلي',ends:'ينتهي',provider:'الضمان',code:'الكود',percent:'خصم %',number:'الرقم',issuer:'الجهة',expiry:'الانتهاء',job:'الوظيفة',salary:'الراتب',allowances:'البدلات',docExpiry:'انتهاء الوثيقة',employeeName:'العامل',from:'من',to:'إلى',address:'العنوان',commercialRegister:'السجل التجاري',vatNumber:'الرقم الضريبي'};
 function fieldHtml(col,f){ const [k,label,type]=f;
   if(type&&type.startsWith('select:')) return `<div><label>${label}</label><select id="f_${col}_${k}">${type.slice(7).split(',').map(o=>`<option>${o}</option>`).join('')}</select></div>`;
   return `<div><label>${label}</label><input id="f_${col}_${k}" type="${type||'text'}"></div>`; }
@@ -312,7 +312,7 @@ function productRowsFromTable(table){
   const headerAt=table.findIndex(r=>r.cells.includes('اسم المنتج')&&r.cells.includes('الباركود'));
   if(headerAt<0) throw new Error('أعمدة القالب غير صحيحة؛ نزّل قالب Excel الجاهز ولا تغيّر أسماء الأعمدة');
   const headers=table[headerAt].cells, at=name=>headers.indexOf(name);
-  const map={name:at('اسم المنتج'),barcode:at('الباركود'),category:at('الفئة'),price:at('سعر البيع'),cost:at('التكلفة'),qty:at('الكمية الافتتاحية'),minStock:at('حد التنبيه')};
+  const map={name:at('اسم المنتج'),barcode:at('الباركود'),category:at('الفئة'),price:at('سعر البيع شامل الضريبة')>=0?at('سعر البيع شامل الضريبة'):at('سعر البيع'),cost:at('التكلفة'),qty:at('الكمية الافتتاحية'),minStock:at('حد التنبيه')};
   return table.slice(headerAt+1).filter(r=>r.cells.some(x=>String(x||'').trim()!=='')&&!String(r.cells[map.name]||'').startsWith('الإجمالي'))
     .map(r=>({rowNum:r.rowNum,name:String(r.cells[map.name]||'').trim(),barcode:String(r.cells[map.barcode]||'').trim(),category:String(r.cells[map.category]||'عام').trim()||'عام',
       price:r.cells[map.price],cost:r.cells[map.cost],qty:r.cells[map.qty],minStock:r.cells[map.minStock]}));
@@ -334,7 +334,7 @@ async function importProducts(input){ if(guardWrite()) return; const f=input.fil
   for(const r of imported){
     if(!r.name){ skipped++; errors.push('صف '+r.rowNum+': بلا اسم منتج'); continue; }
     if(r.barcode&&seen.has(r.barcode)){ skipped++; errors.push('صف '+r.rowNum+': باركود مكرر '+r.barcode); continue; }
-    const price=num(r.price,'سعر البيع',r.rowNum), cost=num(r.cost,'التكلفة',r.rowNum), qty=num(r.qty,'الكمية الافتتاحية',r.rowNum), minStock=num(r.minStock,'حد التنبيه',r.rowNum);
+    const price=num(r.price,'سعر البيع شامل الضريبة',r.rowNum), cost=num(r.cost,'التكلفة',r.rowNum), qty=num(r.qty,'الكمية الافتتاحية',r.rowNum), minStock=num(r.minStock,'حد التنبيه',r.rowNum);
     if([price,cost,qty,minStock].includes(null)){ skipped++; continue; }
     if(lim&&active('products').length>=lim){ skipped++; errors.push('صف '+r.rowNum+': بلغ حد الباقة'); continue; }
     const p={id:C.uid('pr'),tenantId:t.id,archived:false,name:r.name,barcode:r.barcode,category:r.category,price,cost,minStock,warrantyMonths:0};
@@ -389,7 +389,7 @@ function tabPeople(){ const cust=active('customers'), inv=active('invoices');
 function tabFinance(){ $('#tabbody').innerHTML=crudBlock('expenses')+crudBlock('incomes'); }
 function tabService(){ $('#tabbody').innerHTML=crudBlock('serviceOrders')+crudBlock('warranties'); }
 function taxNoticeHtml(){ const st=C.taxStatus(myTenant());
-  return `<div class="notice"><b>${st.registered?'✅':'ℹ️'} ${esc(st.label)}</b>${st.registered?'<br>ستظهر الفاتورة بعنوان «فاتورة ضريبية مبسطة» مع ضريبة 15% ورمز QR.':'<br>ستظهر «فاتورة بيع» دون ضريبة ودون QR ضريبي. لإضافة الرقم الضريبي أدخله في بيانات المنشأة أدناه.'}</div>`; }
+  return `<div class="notice"><b>${st.registered?'✅':'ℹ️'} ${esc(st.label)}</b>${st.registered?'<br>سعر البيع شامل الضريبة وتُستخرج منه 15%، وستظهر الفاتورة بعنوان «فاتورة ضريبية مبسطة» مع رمز QR.':'<br>ستظهر «فاتورة بيع» دون ضريبة ودون QR ضريبي. لإضافة الرقم الضريبي أدخله في بيانات المنشأة أدناه.'}</div>`; }
 function tabLoyalty(){ const t=myTenant(), st=C.taxStatus(t);
   $('#tabbody').innerHTML=`<div class="card"><h3>بيانات المنشأة والفاتورة الضريبية المبسطة</h3>${taxNoticeHtml()}<div class="form-grid">
 <div><label>الاسم القانوني للمنشأة</label><input id="est_legal" value="${esc(t.legalName||t.shop||'')}"></div>
@@ -410,7 +410,7 @@ function saveSettings(){ if(guardWrite('settings.manage')) return; const t=myTen
   t.legalName=legalName; t.address=address; t.commercialRegister=commercialRegister; t.vatNumber=vatNumber;
   t.taxRate=C.effectiveTaxRate(t); t.loyaltyRate=Number($('#loy_rate').value)||0;
   audit('حفظ بيانات المنشأة والضريبة'); save(); render();
-  toast(vatNumber?'حُفظت البيانات — الضريبة إجبارية 15% لأن الرقم الضريبي مسجل':'حُفظت البيانات — لا ضريبة لأن لا رقم ضريبي مسجل'); }
+  toast(vatNumber?'حُفظت البيانات — الضريبة إجبارية 15% تُستخرج من سعر البيع الشامل':'حُفظت البيانات — لا ضريبة لأن لا رقم ضريبي مسجل'); }
 
 /* ---------- نقطة البيع والورديات ---------- */
 function openShift(){ return active('shifts').find(s=>s.status==='open'); }
@@ -473,14 +473,14 @@ function tabPos(){ if(requirePermission('pos.use')){ $('#tabbody').innerHTML='<d
 <div><label>بحث / باركود</label><input id="pos_q" placeholder="امسح الباركود أو ابحث" oninput="posSearch()"></div></div>
 ${posLoyaltyHtml()}
 <div id="pos_results">${prods.length?prods.map(p=>`<button class="ghost" onclick="addCart('${p.id}')">${esc(p.name)} · ${money(p.price)} · مخزون ${C.stockOf(rows('stockMoves'),p.id)}</button>`).join(' '):'<div class="empty">لا منتجات بعد — أضفها من تبويب المنتجات والمخزون</div>'}</div>
-<h3>السلة</h3>${cart.length?`<div class="table-wrap"><table><tr><th>المنتج</th><th>الكمية</th><th>السعر</th><th>المجموع</th><th></th></tr>
+<h3>السلة</h3>${cart.length?`<div class="table-wrap"><table><tr><th>المنتج</th><th>الكمية</th><th>${taxSt.registered?'سعر الوحدة شامل الضريبة':'سعر الوحدة'}</th><th>${taxSt.registered?'المجموع شامل الضريبة':'المجموع'}</th><th></th></tr>
 ${cart.map((l,i)=>`<tr><td>${esc(l.name)}</td><td><input type="number" min="1" value="${l.qty}" style="width:80px" onchange="cart[${i}].qty=Math.max(1,Number(this.value)||1);render()"></td><td>${money(l.price)}</td><td>${money(l.qty*l.price)}</td><td><button class="ghost" onclick="cart.splice(${i},1);render()">إزالة</button></td></tr>`).join('')}</table></div>`
 :'<div class="empty">السلة فارغة</div>'}
 <div class="form-grid"><div><label>خصم (ر.س)</label><input id="pos_disc" type="number" value="0"></div>
 <div><label>استبدال نقاط ولاء (ر.س)${selectedPosCustomer()?' — المتاح '+(selectedPosCustomer().points||0):''}</label><input id="pos_loy" type="number" min="0" max="${selectedPosCustomer()?(selectedPosCustomer().points||0):0}" value="0" ${selectedPosCustomer()?'':'disabled'}></div>
 <div><label>طريقة الدفع</label><select id="pos_pay"><option>نقدي</option><option>شبكة</option><option>آجل</option></select></div>
 <div><label>المبلغ المدفوع (اتركه فارغًا = كامل الإجمالي، وللآجل 0)</label><input id="pos_paid" type="number" min="0" step="0.01"></div></div>
-<p>${taxSt.registered?`المجموع قبل الضريبة ${money(totals.subtotal)} · ضريبة إجبارية 15%: ${money(totals.tax)} · <b>الإجمالي التقريبي شامل الضريبة ${money(totals.total)}</b>`:`المجموع ${money(totals.subtotal)} · <b>الإجمالي التقريبي دون ضريبة ${money(totals.total)}</b>`} (يُحسب نهائيًا مع الخصم والنقاط عند الحفظ)</p>
+<p>${taxSt.registered?`المجموع شامل الضريبة ${money(totals.subtotal)} · منه الخاضع للضريبة ${money(totals.taxable)} · الضريبة المستخرجة 15%: ${money(totals.tax)} · <b>يدفع العميل ${money(totals.total)}</b>`:`المجموع ${money(totals.subtotal)} · <b>يدفع العميل دون ضريبة ${money(totals.total)}</b>`} (يُحسب نهائيًا مع الخصم والنقاط عند الحفظ)</p>
 <button onclick="checkout(this)">حفظ ${taxSt.registered?'الفاتورة الضريبية المبسطة':'فاتورة البيع'} وطباعتها</button></div>
 <h3>الفواتير</h3>${active('invoices').length?`<div class="table-wrap"><table><tr><th>رقم</th><th>العميل</th><th>الدفع</th><th>الإجمالي</th><th>الربح</th><th>الحالة</th><th>إجراء</th></tr>
 ${active('invoices').slice().reverse().map(i=>`<tr><td>${esc(i.number)}</td><td>${esc(i.customerName||'نقدي')}${i.customerMobileKey?'<br>'+esc(i.customerMobileKey):''}</td><td>${esc(i.payment)}</td><td>${money(i.total)}</td><td>${money(i.profit)}</td><td>${i.status==='returned'?'<span class="badge bad">مرتجعة</span>':'<span class="badge good">مباعة</span>'}</td>
@@ -611,8 +611,8 @@ function tabReports(){ const inv=active('invoices').filter(i=>i.status!=='return
   const sales=inv.reduce((s,i)=>s+i.total,0), profit=inv.reduce((s,i)=>s+i.profit,0);
   const exp=active('expenses').reduce((s,e)=>s+(Number(e.amount)||0),0);
   const stockVal=active('products').reduce((s,p)=>s+C.stockOf(rows('stockMoves'),p.id)*(Number(p.cost)||0),0);
-  $('#tabbody').innerHTML=`<div class="grid">${[['إجمالي المبيعات',money(sales)],['ربح المبيعات',money(profit)],['المصروفات',money(exp)],['صافي تقريبي',money(profit-exp)],['قيمة المخزون بالتكلفة',money(stockVal)],['فواتير',inv.length]].map(([n,v])=>`<div class="card"><h3>${n}</h3><div class="kpi">${v}</div></div>`).join('')}</div>
-<div class="card"><h3>أفضل المنتجات مبيعًا</h3>${top.length?top.map(([n,v])=>`<p>${esc(n)}: <b>${money(v)}</b></p>`).join(''):'<p>لا مبيعات بعد</p>'}</div>
+  $('#tabbody').innerHTML=`<div class="grid">${[['إجمالي المبيعات شامل الضريبة',money(sales)],['ربح المبيعات بعد استخراج الضريبة',money(profit)],['المصروفات',money(exp)],['صافي تقريبي',money(profit-exp)],['قيمة المخزون بالتكلفة',money(stockVal)],['فواتير',inv.length]].map(([n,v])=>`<div class="card"><h3>${n}</h3><div class="kpi">${v}</div></div>`).join('')}</div>
+<div class="card"><h3>أفضل المنتجات مبيعًا (بسعر البيع شامل الضريبة)</h3>${top.length?top.map(([n,v])=>`<p>${esc(n)}: <b>${money(v)}</b></p>`).join(''):'<p>لا مبيعات بعد</p>'}</div>
 <div class="card no-print"><h3>تصدير وطباعة</h3>
 <button onclick="exportCsv('invoices')">فواتير Excel</button> <button class="ghost" onclick="exportCsv('products')">منتجات Excel</button>
 <button class="ghost" onclick="exportCsv('expenses')">مصروفات Excel</button> <button class="ghost" onclick="window.print()">طباعة التقرير</button>

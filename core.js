@@ -45,14 +45,16 @@
   }
   function invoiceTotals(lines, opt) {
     opt = opt || {};
+    // سعر البيع المعروض شامل ضريبة القيمة المضافة عند التسجيل؛ تُستخرج منه ولا تُضاف فوقه.
     const subtotal = R2(lines.reduce((s, l) => s + (Number(l.qty) || 0) * (Number(l.price) || 0), 0));
     const cost = R2(lines.reduce((s, l) => s + (Number(l.qty) || 0) * (Number(l.cost) || 0), 0));
     const discount = R2(Math.min(subtotal, Math.max(0, Number(opt.discount) || 0)));
     const loyalty = R2(Math.min(subtotal - discount, Math.max(0, Number(opt.loyaltyRedeem) || 0)));
-    const taxable = R2(subtotal - discount - loyalty);
+    const total = R2(subtotal - discount - loyalty);
     const taxRate = Math.max(0, Number(opt.taxRate) || 0);
-    const tax = R2(taxable * taxRate / 100);
-    return { subtotal, cost, discount, loyalty, taxable, taxRate, tax, total: R2(taxable + tax), profit: R2(taxable - cost) };
+    const taxable = taxRate ? R2(total / (1 + taxRate / 100)) : total;
+    const tax = taxRate ? R2(total - taxable) : 0;
+    return { subtotal, cost, discount, loyalty, taxable, taxRate, tax, total, profit: R2(taxable - cost), priceIncludesTax: taxRate > 0 };
   }
   function stockOf(moves, productId, warehouseId) {
     return R2(moves.filter(m => m.productId === productId && (!warehouseId || m.warehouseId === warehouseId) && !m.archived)
@@ -101,7 +103,7 @@
     return adj;
   }
   function tenantRows(rows, tenantId) { return (rows || []).filter(r => r.tenantId === tenantId); }
-  function margin(price, cost) { price = Number(price) || 0; cost = Number(cost) || 0; return { profit: R2(price - cost), pct: price ? R2((price - cost) / price * 100) : 0 }; }
+  function margin(price, cost, taxRate) { price = Number(price) || 0; cost = Number(cost) || 0; const rate = taxRate == null ? 15 : Math.max(0, Number(taxRate) || 0); const net = rate ? R2(price / (1 + rate / 100)) : price; const tax = R2(price - net); return { price, net, tax, taxRate: rate, profit: R2(net - cost), pct: net ? R2((net - cost) / net * 100) : 0 }; }
   function normalizeSaudiMobile(m) {
     let d = String(m || '').trim()
       .replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c))
@@ -212,7 +214,7 @@
     return {
       registered, vatNumber, mandatory:registered,
       rate:registered?15:0,
-      label:registered?'مسجل في ضريبة القيمة المضافة — الضريبة إجبارية 15% ولا يمكن إيقافها':'غير مسجل برقم ضريبي صحيح — لا تُستخدم الضريبة ولا يمكن تفعيلها يدويًا'
+      label:registered?'مسجل في ضريبة القيمة المضافة — الضريبة إجبارية 15% تُستخرج من سعر البيع الشامل ولا يمكن إيقافها':'غير مسجل برقم ضريبي صحيح — لا تُستخدم الضريبة ولا يمكن تفعيلها يدويًا'
     };
   }
   function effectiveTaxRate(tenant) { return taxStatus(tenant).rate; }
@@ -242,8 +244,11 @@
     if(!invoice.at) missing.push('تاريخ ووقت الإصدار');
     const isCreditNote=invoice.documentType==='credit-note'||invoice.status==='returned';
     const timestamp=invoice.at?new Date(invoice.at).toISOString().replace(/\.\d{3}Z$/,'Z'):'';
+    const total=R2(invoice.total);
+    const taxable=taxRegistered?R2(total/1.15):total;
+    const tax=taxRegistered?R2(total-taxable):0;
     const qrPayload=!taxRegistered||!seller.name?'':zatcaTlvBase64({
-      sellerName:seller.name,vatNumber:seller.vatNumber,timestamp,total:invoice.total,vatTotal:invoice.tax
+      sellerName:seller.name,vatNumber:seller.vatNumber,timestamp,total,vatTotal:tax
     });
     const paid=invoice.paidAmount!=null?R2(invoice.paidAmount):(invoice.payment==='آجل'?0:R2(invoice.total));
     return {
@@ -254,10 +259,9 @@
       originalNumber:isCreditNote?invoice.number:'',
       issuedAt:timestamp,seller,branch:invoice.branch||branch?.name||'',
       customer:{name:invoice.customerName||'',mobile:invoice.customerMobileKey||invoice.customerMobile||'',vatNumber:normalizeDigits(invoice.customerVatNumber||''),address:invoice.customerAddress||''},
-      lines:(invoice.lines||[]).map(l=>({...l,lineNet:R2((Number(l.qty)||0)*(Number(l.price)||0))})),
+      lines:(invoice.lines||[]).map(l=>({...l,lineGross:R2((Number(l.qty)||0)*(Number(l.price)||0)),lineNet:R2((Number(l.qty)||0)*(Number(l.price)||0))})),
       subtotal:R2(invoice.subtotal),discount:R2(invoice.discount),loyalty:R2(invoice.loyalty),
-      taxable:R2(invoice.taxable!=null?invoice.taxable:(Number(invoice.subtotal)||0)-(Number(invoice.discount)||0)-(Number(invoice.loyalty)||0)),
-      taxRate:taxRegistered?15:0,tax:taxRegistered?R2(invoice.tax):0,total:R2(invoice.total),
+      taxable,taxRate:taxRegistered?15:0,tax,total,priceIncludesTax:taxRegistered,
       payment:invoice.payment||'',paid,remaining:R2(Math.max(0,R2(invoice.total)-paid)),change:R2(Math.max(0,paid-R2(invoice.total))),
       qrPayload,missing,complete:missing.length===0,demo:!!tenant.demo
     };
@@ -305,7 +309,7 @@
       {...base,id:'demo_purchase_2',supplier:suppliers[1].name,product:products[4].name,qty:8,amount:15200,due:date(25),status:'مسددة جزئيًا'},
       {...base,id:'demo_purchase_3',supplier:suppliers[2].name,product:products[8].name,qty:50,amount:2000,due:date(-3),status:'مسددة'}];
     const shifts=[
-      {...base,id:'demo_shift_closed',status:'closed',openingCash:500,openedAt:d(-1),closedAt:d(-1),counted:1147.75,expected:1147.75},
+      {...base,id:'demo_shift_closed',status:'closed',openingCash:500,openedAt:d(-1),closedAt:d(-1),counted:807,expected:807},
       {...base,id:'demo_shift_open',status:'open',openingCash:700,openedAt:now}];
     function invoice(n,customer,payment,lines,opt){
       opt=opt||{}; const totals=invoiceTotals(lines,{discount:opt.discount||0,loyaltyRedeem:opt.loyalty||0,taxRate:15});
@@ -366,6 +370,6 @@
       ],
       branches,warehouses,products,stockMoves,customers,suppliers,invoices,purchases,expenses,incomes,serviceOrders,warranties,offers,documents,employees,attendance,leaves,shifts,messages,audit};
   }
-  const api = { DEMO, ROLES, roleName, can, tabsForRole, collectionPermission, buildDemoData, csvCell, parseCsv, planLimit, R2, uid, PLANS, plan, invoiceTotals, stockOf, payroll, expiryStatus, applyCoupon, loyaltyEarn, loyaltyReturnAdjustment, reverseLoyaltyOnReturn, tenantRows, margin, trialStatus, normalizeSaudiMobile, customerMobileKey, findCustomerByMobile, ensureCustomerByMobile, validMobile, validPassword, normalizeDigits, validVatNumber, validCrNumber, taxStatus, effectiveTaxRate, zatcaTlvBase64, decodeZatcaTlv, sellerSnapshot, simplifiedInvoiceModel, VERSION: '1.7.0' };
+  const api = { DEMO, ROLES, roleName, can, tabsForRole, collectionPermission, buildDemoData, csvCell, parseCsv, planLimit, R2, uid, PLANS, plan, invoiceTotals, stockOf, payroll, expiryStatus, applyCoupon, loyaltyEarn, loyaltyReturnAdjustment, reverseLoyaltyOnReturn, tenantRows, margin, trialStatus, normalizeSaudiMobile, customerMobileKey, findCustomerByMobile, ensureCustomerByMobile, validMobile, validPassword, normalizeDigits, validVatNumber, validCrNumber, taxStatus, effectiveTaxRate, zatcaTlvBase64, decodeZatcaTlv, sellerSnapshot, simplifiedInvoiceModel, VERSION: '1.8.0' };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else g.RetailCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
