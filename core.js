@@ -66,6 +66,6 @@
       else if(c!=='\r') cell+=c; }
     row.push(cell.trim()); if(row.some(x=>x!=='')) rows.push(row); return rows; }
   function planLimit(planId,key){ const p=plan(planId); return Number(p[key])||0; }
-  const api = { csvCell, parseCsv, planLimit, R2, uid, PLANS, plan, invoiceTotals, stockOf, payroll, expiryStatus, applyCoupon, loyaltyEarn, tenantRows, margin, trialStatus, validMobile, validPassword, VERSION: '1.2.0' };
+  const api = { csvCell, parseCsv, planLimit, R2, uid, PLANS, plan, invoiceTotals, stockOf, payroll, expiryStatus, applyCoupon, loyaltyEarn, tenantRows, margin, trialStatus, validMobile, validPassword, VERSION: '1.3.0' };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else g.RetailCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

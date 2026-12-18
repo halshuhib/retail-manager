@@ -32,5 +32,13 @@ let parsed=C.parseCsv('الاسم,الباركود,السعر\n"منتج, خاص
 assert.strictEqual(parsed.length,3); assert.strictEqual(parsed[1][0],'منتج, خاص');
 assert.strictEqual(C.csvCell('=SUM(A1)'),'\"\'=SUM(A1)\"');
 assert.strictEqual(C.planLimit('growth','branches'),3); assert.strictEqual(C.planLimit('free','products'),100);
-assert.strictEqual(C.VERSION,'1.2.0');
+assert.strictEqual(C.VERSION,'1.3.0');
 console.log('ALL RETAIL CORE TESTS PASSED');
+// قالب Excel الحقيقي مضمّن وقابل للاستيراد XLSX
+const fs=require('fs'), vm=require('vm'), ctx={window:{}}; vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(__dirname+'/../template-data.js','utf8'),ctx);
+const xlsx=Buffer.from(ctx.window.RETAIL_PRODUCTS_TEMPLATE_XLSX_B64,'base64');
+assert.strictEqual(xlsx.slice(0,2).toString(),'PK'); assert.ok(xlsx.length<512*1024);
+const app=fs.readFileSync(__dirname+'/../app.js','utf8');
+assert.ok(app.includes('parseXlsxProducts')&&app.includes('قالب-منتجات-متجري-20-منتج.xlsx')&&!app.includes('قالب-منتجات-متجري.csv'));
+console.log('RETAIL XLSX TEMPLATE TESTS PASSED');

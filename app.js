@@ -41,14 +41,17 @@ function viewHome(){ $('#app').innerHTML=`
 <div class="grid">
 <div class="card"><h3>حاسبة هامش الربح</h3><label>سعر البيع</label><input id="fp" type="number" min="0"><label>التكلفة</label><input id="fc" type="number" min="0"><button onclick="freeMargin()">احسب</button><p id="fr"></p></div>
 <div class="card"><h3>حاسبة الضريبة</h3><label>المبلغ قبل الضريبة</label><input id="tp" type="number" min="0"><label>النسبة %</label><input id="tr" type="number" value="15" min="0"><button onclick="freeTax()">احسب</button><p id="tfr"></p></div>
-<div class="card"><h3>قالب منتجات جاهز</h3><p>ملف CSV منسق يفتح في Excel لترتيب منتجاتك وباركودها وأسعارها.</p><button onclick="downloadTemplate()">تنزيل القالب</button></div>
+<div class="card"><h3>قالب منتجات Excel جاهز</h3><p>ملف XLSX حقيقي منسق عربي RTL: 20 منتجًا مثالًا، تعليمات وملخص، وحسابات مقفلة ومخفية المعادلات.</p><button onclick="downloadTemplate()">تنزيل قالب Excel</button></div>
 <div class="card"><h3>فحص جاهزية محلك</h3>${['سجل تجاري سارٍ','تراخيص البلدية والدفاع المدني','قائمة منتجات وباركود','جرد افتتاحي','ملفات عمال ورواتب'].map((x,i)=>`<label style="display:block"><input type="checkbox" style="width:auto" onchange="readiness()"> ${x}</label>`).join('')}<p id="rfr"></p></div>
 </div>`; }
 function freeMargin(){ const m=C.margin($('#fp').value,$('#fc').value); $('#fr').innerHTML=`الربح: <b>${money(m.profit)}</b> · الهامش: <b>${m.pct}%</b>`; }
 function freeTax(){ const p=Number($('#tp').value)||0,r=Number($('#tr').value)||0; $('#tfr').innerHTML=`الضريبة: <b>${money(p*r/100)}</b> · الإجمالي: <b>${money(p+p*r/100)}</b>`; }
 function readiness(){ const n=document.querySelectorAll('#app input[type=checkbox]:checked').length; $('#rfr').textContent=`جاهز في ${n} من 5 بنود`+(n===5?' — ممتاز، ابدأ مجانًا':''); }
-function download(name,text,type){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['\ufeff'+text],{type:type||'text/csv;charset=utf-8'})); a.download=name; a.click(); }
-function downloadTemplate(){ download('قالب-منتجات-متجري.csv','اسم المنتج,الباركود,الفئة,سعر البيع,التكلفة,الكمية الافتتاحية,حد التنبيه\nمثال: منتج تجريبي,628000000001,عام,100,70,20,5\n'); toast('نُزّل قالب المنتجات'); }
+function download(name,text,type){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['\ufeff'+text],{type:type||'text/csv;charset=utf-8'})); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000); }
+function downloadTemplate(){ const b64=window.RETAIL_PRODUCTS_TEMPLATE_XLSX_B64; if(!b64) return toast('تعذر تجهيز قالب Excel، حدّث الصفحة ثم حاول');
+  const bin=atob(b64), bytes=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  a.download='قالب-منتجات-متجري-20-منتج.xlsx'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000); toast('نُزّل قالب Excel المنسق'); }
 
 /* ---------- الباقات والاشتراك ---------- */
 function planCards(action){ return `<div class="grid">${C.PLANS.map(p=>`<div class="card"><h3>${p.name}</h3><div class="price">${p.price?money(p.price):'مجانًا'}</div><p>${p.price?'سنويًا · ':''}${p.desc}</p><p>فروع حتى ${p.branches} · مستخدمون ${p.users} · منتجات ${p.products.toLocaleString('ar-SA')}</p><button onclick="${action}('${p.id}')">${p.price?'اشترك':'ابدأ مجانًا'}</button></div>`).join('')}</div>`; }
@@ -201,24 +204,110 @@ ${list.map(r=>`<tr>${s.cols.map(c=>`<td>${esc(r[c]??'--')}</td>`).join('')}${col
 <td><button class="ghost" onclick="archiveRow('${col}','${r.id}')">أرشفة</button></td></tr>`).join('')}</table></div>`:'<div class="empty">لا بيانات بعد — أضف أول سجل من النموذج أعلاه</div>'}
 ${arch.length?`<p>مؤرشف (${arch.length}): ${arch.map(r=>`<button class="ghost" onclick="restoreRow('${col}','${r.id}')">استعادة ${esc(r.name||r.customer||r.employeeName||'سجل')}</button>`).join(' ')}</p>`:''}`; }
 function crudTab(col){ $('#tabbody').innerHTML=crudBlock(col)+(col==='products'?importTools()+stockTools():''); }
-function importTools(){ return `<div class="card"><h3>استيراد منتجات من Excel / CSV</h3>
-<p>نزّل القالب من الصفحة الرئيسية، املأه، ثم ارفعه هنا. الحد الأقصى 512 كيلوبايت للتجربة، والباركود المكرر يُتخطى ويُبلَّغ عنه، والكمية الافتتاحية تدخل المستودع الرئيسي.</p>
-<input type="file" accept=".csv,text/csv" onchange="importProducts(this)"></div>`; }
+function importTools(){ return `<div class="card"><h3>استيراد منتجات من قالب Excel</h3>
+<p>نزّل قالب Excel المنسق من الصفحة الرئيسية، عدّل الخلايا الصفراء، ثم ارفعه هنا بصيغة XLSX. الحد الأقصى 512 كيلوبايت للتجربة، والباركود المكرر والصفوف الخاطئة تُتخطى مع تقرير برقم الصف، والكمية الافتتاحية تدخل المستودع الرئيسي.</p>
+<p><button class="ghost" onclick="downloadTemplate()">تنزيل قالب Excel</button></p>
+<input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.csv,text/csv" onchange="importProducts(this)"></div>`; }
+async function unzipXlsx(buffer){
+  const bytes=new Uint8Array(buffer), view=new DataView(buffer);
+  let eocd=-1;
+  for(let i=bytes.length-22;i>=Math.max(0,bytes.length-65557);i--){ if(view.getUint32(i,true)===0x06054b50){ eocd=i; break; } }
+  if(eocd<0) throw new Error('ليس ملف XLSX صالحًا');
+  const count=view.getUint16(eocd+10,true); let pos=view.getUint32(eocd+16,true); const entries=new Map();
+  const decoder=new TextDecoder('utf-8');
+  for(let n=0;n<count;n++){
+    if(view.getUint32(pos,true)!==0x02014b50) break;
+    const method=view.getUint16(pos+10,true), compSize=view.getUint32(pos+20,true);
+    const nameLen=view.getUint16(pos+28,true), extraLen=view.getUint16(pos+30,true), commentLen=view.getUint16(pos+32,true);
+    const localPos=view.getUint32(pos+42,true);
+    const name=decoder.decode(bytes.slice(pos+46,pos+46+nameLen));
+    const localNameLen=view.getUint16(localPos+26,true), localExtraLen=view.getUint16(localPos+28,true);
+    const dataStart=localPos+30+localNameLen+localExtraLen;
+    entries.set(name,{method,data:bytes.slice(dataStart,dataStart+compSize)});
+    pos+=46+nameLen+extraLen+commentLen;
+  }
+  async function text(name){
+    const e=entries.get(name); if(!e) return '';
+    if(e.method===0) return decoder.decode(e.data);
+    if(e.method!==8||typeof DecompressionStream==='undefined') throw new Error('تعذر فك ضغط ملف Excel في هذا المتصفح');
+    const stream=new Blob([e.data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return await new Response(stream).text();
+  }
+  return {entries,text};
+}
+function xmlDoc(text){ return new DOMParser().parseFromString(text,'application/xml'); }
+function colIndex(ref){ let n=0; for(const ch of String(ref).replace(/\d/g,'')) n=n*26+(ch.charCodeAt(0)-64); return n-1; }
+async function parseXlsxProducts(buffer){
+  const zip=await unzipXlsx(buffer);
+  const shared=[];
+  if(zip.entries.has('xl/sharedStrings.xml')){
+    const doc=xmlDoc(await zip.text('xl/sharedStrings.xml'));
+    doc.querySelectorAll('si').forEach(si=>shared.push([...si.querySelectorAll('t')].map(t=>t.textContent).join('')));
+  }
+  const wb=xmlDoc(await zip.text('xl/workbook.xml'));
+  const rels=xmlDoc(await zip.text('xl/_rels/workbook.xml.rels'));
+  const relMap={}; rels.querySelectorAll('Relationship').forEach(r=>relMap[r.getAttribute('Id')]=r.getAttribute('Target'));
+  const sheets=[...wb.querySelectorAll('sheet')].map(sh=>{
+    let target=relMap[sh.getAttribute('r:id')]||'';
+    if(target.startsWith('/')) target=target.slice(1); else if(!target.startsWith('xl/')) target='xl/'+target;
+    return {name:sh.getAttribute('name'),target:target.replace('xl/worksheets/../','xl/')};
+  });
+  const ordered=[...sheets.filter(s=>s.name==='المنتجات'),...sheets.filter(s=>s.name!=='المنتجات')];
+  for(const sheet of ordered){
+    if(!zip.entries.has(sheet.target)) continue;
+    const doc=xmlDoc(await zip.text(sheet.target)), out=[];
+    doc.querySelectorAll('sheetData > row').forEach(row=>{
+      const cells=[];
+      row.querySelectorAll('c').forEach(c=>{
+        const idx=colIndex(c.getAttribute('r')||'A1'), type=c.getAttribute('t');
+        let value='';
+        if(type==='inlineStr') value=[...c.querySelectorAll('is t')].map(t=>t.textContent).join('');
+        else { const v=c.querySelector('v'); value=v?v.textContent:''; if(type==='s') value=shared[Number(value)]||''; }
+        cells[idx]=String(value??'').trim();
+      });
+      out.push({rowNum:Number(row.getAttribute('r'))||out.length+1,cells});
+    });
+    if(out.some(r=>r.cells.includes('اسم المنتج')&&r.cells.includes('الباركود'))) return out;
+  }
+  throw new Error('لم أجد ورقة منتجات بأعمدة اسم المنتج والباركود');
+}
+function productRowsFromTable(table){
+  const headerAt=table.findIndex(r=>r.cells.includes('اسم المنتج')&&r.cells.includes('الباركود'));
+  if(headerAt<0) throw new Error('أعمدة القالب غير صحيحة؛ نزّل قالب Excel الجاهز ولا تغيّر أسماء الأعمدة');
+  const headers=table[headerAt].cells, at=name=>headers.indexOf(name);
+  const map={name:at('اسم المنتج'),barcode:at('الباركود'),category:at('الفئة'),price:at('سعر البيع'),cost:at('التكلفة'),qty:at('الكمية الافتتاحية'),minStock:at('حد التنبيه')};
+  return table.slice(headerAt+1).filter(r=>r.cells.some(x=>String(x||'').trim()!=='')&&!String(r.cells[map.name]||'').startsWith('الإجمالي'))
+    .map(r=>({rowNum:r.rowNum,name:String(r.cells[map.name]||'').trim(),barcode:String(r.cells[map.barcode]||'').trim(),category:String(r.cells[map.category]||'عام').trim()||'عام',
+      price:r.cells[map.price],cost:r.cells[map.cost],qty:r.cells[map.qty],minStock:r.cells[map.minStock]}));
+}
 async function importProducts(input){ if(guardWrite()) return; const f=input.files[0]; if(!f) return;
   if(f.size>512*1024){ input.value=''; return toast('الملف أكبر من 512 كيلوبايت، قسّمه أو قلّل صفوفه ثم ارفعه'); }
-  const rowsCsv=C.parseCsv(await f.text()); if(rowsCsv.length<2) return toast('الملف فارغ أو بلا صفوف منتجات');
+  let imported;
+  try{
+    if(/\.xlsx$/i.test(f.name)) imported=productRowsFromTable(await parseXlsxProducts(await f.arrayBuffer()));
+    else if(/\.csv$/i.test(f.name)) imported=productRowsFromTable(C.parseCsv(await f.text()).map((cells,i)=>({rowNum:i+1,cells})));
+    else { input.value=''; return toast('ارفع قالب Excel بصيغة XLSX'); }
+  }catch(e){ input.value=''; return toast('تعذر قراءة الملف: '+e.message); }
+  if(!imported.length) return toast('الملف بلا صفوف منتجات');
   const t=myTenant(), wh=active('warehouses')[0]; let added=0,skipped=0; const errors=[];
   const lim=!t.trialEndsAt?C.planLimit(t.plan,'products'):0;
-  rowsCsv.slice(1).forEach((r,i)=>{ const [name,barcode,category,price,cost,qty,minStock]=r;
-    if(!name){skipped++;errors.push('صف '+(i+2)+': بلا اسم');return;}
-    if(barcode&&active('products').some(p=>String(p.barcode)===String(barcode))){skipped++;errors.push('صف '+(i+2)+': باركود مكرر');return;}
-    if(lim&&active('products').length>=lim){skipped++;errors.push('صف '+(i+2)+': بلغ حد الباقة');return;}
-    const p={id:C.uid('pr'),tenantId:t.id,archived:false,name,barcode:barcode||'',category:category||'عام',price:Number(price)||0,cost:Number(cost)||0,minStock:Number(minStock)||0,warrantyMonths:0};
-    db.products.push(p); const q=Number(qty)||0;
-    if(q&&wh) db.stockMoves.push({id:C.uid('sm'),tenantId:t.id,productId:p.id,warehouseId:wh.id,qty:q,type:'كمية افتتاحية استيراد',at:new Date().toISOString(),archived:false});
-    added++; });
-  audit('استيراد منتجات '+added); save(); render();
-  toast('استُورد '+added+' منتجًا وتُخطي '+skipped+(errors.length?' — '+errors.slice(0,3).join('؛ '):'')); }
+  const seen=new Set(active('products').map(p=>String(p.barcode||'')).filter(Boolean));
+  const num=(v,label,rowNum)=>{ const n=Number(String(v??'').replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/,/g,''));
+    if(!Number.isFinite(n)||n<0){ errors.push('صف '+rowNum+': '+label+' غير صحيح'); return null; } return n; };
+  for(const r of imported){
+    if(!r.name){ skipped++; errors.push('صف '+r.rowNum+': بلا اسم منتج'); continue; }
+    if(r.barcode&&seen.has(r.barcode)){ skipped++; errors.push('صف '+r.rowNum+': باركود مكرر '+r.barcode); continue; }
+    const price=num(r.price,'سعر البيع',r.rowNum), cost=num(r.cost,'التكلفة',r.rowNum), qty=num(r.qty,'الكمية الافتتاحية',r.rowNum), minStock=num(r.minStock,'حد التنبيه',r.rowNum);
+    if([price,cost,qty,minStock].includes(null)){ skipped++; continue; }
+    if(lim&&active('products').length>=lim){ skipped++; errors.push('صف '+r.rowNum+': بلغ حد الباقة'); continue; }
+    const p={id:C.uid('pr'),tenantId:t.id,archived:false,name:r.name,barcode:r.barcode,category:r.category,price,cost,minStock,warrantyMonths:0};
+    db.products.push(p); if(r.barcode) seen.add(r.barcode);
+    if(qty&&wh) db.stockMoves.push({id:C.uid('sm'),tenantId:t.id,productId:p.id,warehouseId:wh.id,qty,type:'كمية افتتاحية استيراد Excel',at:new Date().toISOString(),archived:false});
+    added++;
+  }
+  audit('استيراد منتجات Excel '+added); save(); input.value=''; render();
+  toast('استُورد '+added+' منتجًا وتُخطي '+skipped+(errors.length?' — '+errors.slice(0,4).join('؛ '):''));
+  if(errors.length) confirmDlg('تقرير أخطاء الاستيراد',errors.slice(0,20).join(' · ')+(errors.length>20?' · و'+(errors.length-20)+' خطأ آخر':''),()=>{}); }
 function addRow(col){ if(guardWrite()) return; const s=SCHEMAS[col], t=myTenant(), r={id:C.uid(col.slice(0,2)),tenantId:t.id,archived:false};
   for(const [k,label,type] of s.fields){ let v=document.getElementById(`f_${col}_${k}`).value.trim(); if(type==='number') v=Number(v)||0; r[k]=v; }
   if(!r[s.fields[0][0]]) return toast('أدخل '+s.fields[0][1].replace(' *',''));
