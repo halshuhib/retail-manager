@@ -8,7 +8,7 @@ let posCustomerId = '', posMobileInput = '', posCustomerNameInput = '', posLoyal
 function normalizeCustomerRecords(){ let changed=false; (db.customers||[]).forEach(c=>{ const key=C.customerMobileKey(c.mobileKey||c.mobile); if(key&&(c.mobile!==key||c.mobileKey!==key)){c.mobile=key;c.mobileKey=key;changed=true;} }); (db.invoices||[]).forEach(i=>{ if(i.customerId&&!i.customerMobileKey){ const c=(db.customers||[]).find(x=>x.id===i.customerId&&x.tenantId===i.tenantId); if(c&&c.mobileKey){i.customerMobile=c.mobileKey;i.customerMobileKey=c.mobileKey;changed=true;} } }); if(changed) save(); }
 normalizeCustomerRecords(); normalizeSubscriptionOwners(); normalizeSession();
 function normalizeSubscriptionOwners(){ let changed=false; (db.tenants||[]).forEach(t=>{ let owner=(db.users||[]).find(u=>u.id===t.subscriptionOwnerUserId&&u.tenantId===t.id)||(db.users||[]).find(u=>u.tenantId===t.id&&u.role==='store_owner'&&u.subscriptionOwner)||(db.users||[]).find(u=>u.tenantId===t.id&&u.role==='store_owner'); if(owner){ if(t.subscriptionOwnerUserId!==owner.id){t.subscriptionOwnerUserId=owner.id;changed=true;} if(owner.subscriptionOwner!==true){owner.subscriptionOwner=true;changed=true;} } }); if(changed) save(); }
-function normalizeSession(){ if(session&&session.userId&&!session.kind){ const u=db.users.find(x=>x.id===session.userId); session=u?{kind:'system',tenantId:u.tenantId,subscriptionUserId:(db.tenants.find(t=>t.id===u.tenantId)||{}).subscriptionOwnerUserId||'',userId:u.id}:null; if(session) localStorage.setItem(SES_KEY,JSON.stringify(session)); else localStorage.removeItem(SES_KEY); } }
+function normalizeSession(){ if(session&&session.userId&&!session.kind){ const u=db.users.find(x=>x.id===session.userId); session=u?{kind:'system',tenantId:u.tenantId,subscriptionUserId:(db.tenants.find(t=>t.id===u.tenantId)||{}).subscriptionOwnerUserId||'',userId:u.id,subscriptionLocked:true}:null; } if(session&&(session.kind==='system'||session.kind==='systemGate')) session.subscriptionLocked=true; if(session) localStorage.setItem(SES_KEY,JSON.stringify(session)); else localStorage.removeItem(SES_KEY); }
 function saveSession(){ if(session) localStorage.setItem(SES_KEY,JSON.stringify(session)); else localStorage.removeItem(SES_KEY); }
 function loadSession(){ try{ return JSON.parse(localStorage.getItem(SES_KEY) || 'null'); }catch(e){ localStorage.removeItem(SES_KEY); return null; } }
 function blankDb(){ const d={users:[],tenants:[],coupons:[],ownerHash:null}; COLS.forEach(c=>d[c]=[]); return d; }
@@ -19,9 +19,11 @@ function money(n){ return (Number(n)||0).toLocaleString('ar-SA',{minimumFraction
 function toast(m){ const t=$('#toast'); t.textContent=m; t.style.display='block'; setTimeout(()=>t.style.display='none',4200); }
 async function hash(text){ const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('retail::'+text)); return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''); }
 function me(){ return session&&session.kind==='system'&&session.userId?db.users.find(u=>u.id===session.userId&&u.tenantId===session.tenantId&&C.canSystemLogin(u,session.tenantId)):null; }
-function subscriptionUser(){ return session&&(session.kind==='subscription'||session.kind==='system')?db.users.find(u=>u.id===session.subscriptionUserId&&u.tenantId===session.tenantId):null; }
-function subscriptionTenant(){ const u=subscriptionUser(); const t=session?db.tenants.find(x=>x.id===session.tenantId):null; return u&&t&&C.canSubscriptionLogin(u,t)?t:null; }
-function myTenant(){ return subscriptionTenant(); }
+function subscriptionUser(){ return session&&['subscription','system','systemGate'].includes(session.kind)?db.users.find(u=>u.id===session.subscriptionUserId&&u.tenantId===session.tenantId):null; }
+function tenantContext(){ const u=subscriptionUser(); const t=session?db.tenants.find(x=>x.id===session.tenantId):null; return u&&t&&C.canSubscriptionLogin(u,t)?t:null; }
+function subscriptionUnlocked(){ return !!(session&&session.kind==='subscription'&&!session.subscriptionLocked&&tenantContext()); }
+function subscriptionTenant(){ return subscriptionUnlocked()?tenantContext():null; }
+function myTenant(){ return tenantContext(); }
 function isOwner(){ return !!(session&&session.owner); }
 function rows(col){ const t=myTenant(); return t?C.tenantRows(db[col],t.id):[]; }
 function audit(action){ const t=myTenant(),u=me(); if(t) db.audit.push({id:C.uid('a'),tenantId:t.id,action,by:u?.username||'',role:u?.role||'',roleName:u?C.roleName(u.role):'',branch:u?.branch||'',at:new Date().toISOString()}); }
@@ -31,18 +33,19 @@ function confirmDlg(title,body,onYes){ const d=$('#dlg'); d.innerHTML=`<h3>${esc
 function setTheme(t){ document.body.dataset.theme=t; localStorage.setItem('retail_theme',t); }
 setTheme(localStorage.getItem('retail_theme')||'beige');
 function themeBtn(){ return `<select aria-label="الثيم" onchange="setTheme(this.value)" style="width:auto;margin:0;padding:8px">${[['beige','بيج تركوازي'],['mint','أخضر نعناعي'],['sky','سماوي'],['sand','رملي']].map(([v,n])=>`<option value="${v}" ${document.body.dataset.theme===v?'selected':''}>${n}</option>`).join('')}</select>`; }
-function nav(){ const u=me(), su=subscriptionUser(), t=subscriptionTenant();
+function nav(){ const u=me(), su=subscriptionUser(), t=subscriptionTenant(), ctx=tenantContext();
   $('#topnav').innerHTML = isOwner()
     ? `<span class="badge good">مالك المنصة</span>${themeBtn()}<button class="ghost" onclick="go('owner')">لوحة المالك</button><button onclick="logout()">خروج</button>`
-    : u ? `<span class="badge good">دخول النظام · ${esc(u.username)} · ${C.roleName(u.role)}</span>${themeBtn()}<button class="ghost" onclick="go('app')">نظام المتجر</button><button class="ghost" onclick="switchSystemUser()">تبديل المختص</button><button class="ghost" onclick="go('subscription')">حساب الاشتراك</button><button onclick="logout()">خروج الاشتراك</button>`
+    : u ? `<span class="badge good">دخول النظام · ${esc(u.username)} · ${C.roleName(u.role)}</span>${themeBtn()}<button class="ghost" onclick="go('app')">نظام المتجر</button><button class="ghost" onclick="switchSystemUser()">تبديل المختص</button><button class="ghost" onclick="go('subscriptionUnlock')">حساب الاشتراك 🔒</button><button onclick="logout()">خروج كامل</button>`
+    : session&&session.kind==='systemGate'&&ctx ? `<span class="badge good">دخول النظام · ${esc(ctx.shop)}</span>${themeBtn()}<button class="ghost" onclick="go('systemLogin')">دخول النظام</button><button class="ghost" onclick="go('subscriptionUnlock')">حساب الاشتراك 🔒</button><button onclick="logout()">خروج كامل</button>`
     : t ? `<span class="badge good">دخول الاشتراك · ${esc(su.username)}</span>${themeBtn()}<button class="ghost" onclick="go('subscription')">حساب الاشتراك</button><button onclick="go('systemLogin')">دخول النظام</button><button class="ghost" onclick="logout()">خروج الاشتراك</button>`
     : `${themeBtn()}<button class="ghost" onclick="go('home')">الرئيسية</button><button class="ghost" onclick="go('plans')">الباقات والاشتراك</button><button class="ghost" onclick="go('login')">دخول الاشتراك</button><button class="ghost" onclick="enterDemo()">المتجر التجريبي</button><button onclick="go('register')">ابدأ مجانًا</button>`;
 }
 function go(v){ view=v; render(); window.scrollTo(0,0); }
 function clearWorkState(){ cart=[];posCustomerId='';posMobileInput='';posCustomerNameInput='';posLoyaltyState={status:'idle'}; }
-function logout(){ confirmDlg('تسجيل خروج الاشتراك','سيُغلق دخول الاشتراك ودخول النظام معًا. متابعة؟',()=>{session=null;saveSession();clearWorkState();go('home');}); }
-function switchSystemUser(){ if(!subscriptionTenant()) return go('login'); confirmDlg('تبديل المختص','سيُغلق دخول المختص الحالي فقط ويبقى دخول اشتراك مالك المتجر مفتوحًا ليدخل مختص آخر بحسابه. متابعة؟',()=>{session={kind:'subscription',tenantId:session.tenantId,subscriptionUserId:session.subscriptionUserId};saveSession();clearWorkState();go('systemLogin');}); }
-function render(){ try{ if(session&&session.kind==='system'&&!me()){ session=subscriptionTenant()?{kind:'subscription',tenantId:session.tenantId,subscriptionUserId:session.subscriptionUserId}:null; saveSession(); view=session?'systemLogin':'home'; } if(session&&(session.kind==='subscription'||session.kind==='system')&&!subscriptionTenant()){ session=null; saveSession(); view='home'; } nav(); ({home:viewHome,plans:viewPlans,register:viewRegister,login:viewLogin,subscription:viewSubscription,systemLogin:viewSystemLogin,owner:viewOwner,app:viewApp}[view]||viewHome)(); }catch(e){ console.error(e); view='home'; try{nav();}catch(_){} $('#app').innerHTML=`<section class="hero"><h1>محلك كاملًا في مكان واحد</h1><p>حدث خطأ في بيانات محلية قديمة، لكن يمكنك البدء الآن بأمان.</p><div class="notice">لن تُحذف بياناتك تلقائيًا. جرّب الصفحة الرئيسية أو المتجر التجريبي، وإن استمر الخطأ استخدم إعادة الضبط الآمنة للجلسة فقط.</div><p><button onclick="view='home';render()">الصفحة الرئيسية</button> <button class="ghost" onclick="enterDemo()">دخول المتجر التجريبي</button> <button class="ghost" onclick="go('register')">الاشتراك</button> <button class="warn" onclick="localStorage.removeItem('${SES_KEY}');session=null;view='home';render()">إعادة ضبط الجلسة</button></p></section>`; } }
+function logout(){ confirmDlg('تسجيل خروج كامل','سيُغلق حساب الاشتراك ودخول النظام معًا. متابعة؟',()=>{session=null;saveSession();clearWorkState();go('home');}); }
+function switchSystemUser(){ if(!tenantContext()||!me()) return go('login'); confirmDlg('تبديل المختص','سيُغلق دخول المختص الحالي فقط، ويبقى حساب الاشتراك مقفلًا ليدخل مختص آخر بحسابه دون كلمة مرور مالك المتجر. متابعة؟',()=>{session={kind:'systemGate',tenantId:session.tenantId,subscriptionUserId:session.subscriptionUserId,subscriptionLocked:true};saveSession();clearWorkState();go('systemLogin');}); }
+function render(){ try{ if(session&&session.kind==='system'&&!me()){ session=tenantContext()?{kind:'systemGate',tenantId:session.tenantId,subscriptionUserId:session.subscriptionUserId,subscriptionLocked:true}:null; saveSession(); view=session?'systemLogin':'home'; } if(session&&['subscription','system','systemGate'].includes(session.kind)&&!tenantContext()){ session=null; saveSession(); view='home'; } nav(); ({home:viewHome,plans:viewPlans,register:viewRegister,login:viewLogin,subscription:viewSubscription,subscriptionUnlock:viewSubscriptionUnlock,systemLogin:viewSystemLogin,owner:viewOwner,app:viewApp}[view]||viewHome)(); }catch(e){ console.error(e); view='home'; try{nav();}catch(_){} $('#app').innerHTML=`<section class="hero"><h1>محلك كاملًا في مكان واحد</h1><p>حدث خطأ في بيانات محلية قديمة، لكن يمكنك البدء الآن بأمان.</p><div class="notice">لن تُحذف بياناتك تلقائيًا. جرّب الصفحة الرئيسية أو المتجر التجريبي، وإن استمر الخطأ استخدم إعادة الضبط الآمنة للجلسة فقط.</div><p><button onclick="view='home';render()">الصفحة الرئيسية</button> <button class="ghost" onclick="enterDemo()">دخول المتجر التجريبي</button> <button class="ghost" onclick="go('register')">الاشتراك</button> <button class="warn" onclick="localStorage.removeItem('${SES_KEY}');session=null;view='home';render()">إعادة ضبط الجلسة</button></p></section>`; } }
 
 /* ---------- الصفحة الرئيسية والخدمات المجانية ---------- */
 function viewHome(){ $('#app').innerHTML=`
@@ -139,25 +142,35 @@ async function doLogin(btn){ btn.disabled=true; btn.textContent='جارٍ الد
   const t=db.tenants.find(x=>x.id===u.tenantId);
   if(!C.canSubscriptionLogin(u,t)) return fail('هذا حساب موظف داخل النظام، وليس حساب اشتراك مالك المتجر. اطلب من مالك المتجر فتح حساب الاشتراك أولًا، ثم ادخل من صفحة دخول النظام بحسابك واختصاصك.');
   session={kind:'subscription',tenantId:t.id,subscriptionUserId:u.id}; saveSession(); go('subscription'); toast('مرحبًا '+u.username+' — دخلت حساب اشتراك '+t.shop); }
-function viewSystemLogin(){ const t=subscriptionTenant(), su=subscriptionUser(); if(!t) return go('login');
+function viewSystemLogin(){ const t=tenantContext(), su=subscriptionUser(); if(!t) return go('login'); const locked=!subscriptionUnlocked();
   $('#app').innerHTML=`<h1>دخول نظام المتجر</h1><div class="card" style="max-width:620px">
-<div class="notice"><b>المرحلة الثانية:</b> حساب اشتراك <b>${esc(t.shop)}</b> مفتوح باسم مالك المتجر ${esc(su.username)}. الآن يدخل كل مختص بحسابه الخاص حسب اختصاصه: مالك/مدير، كبير محاسبين، محاسب، كاشير، أو فني. صلاحيات التشغيل اليومي والفرع والوردية وسجل التدقيق ترتبط بحساب المختص، لا بدخول الاشتراك.</div>
+<div class="notice"><b>المرحلة الثانية:</b> متجر <b>${esc(t.shop)}</b>. ${locked?'حساب الاشتراك مقفل الآن، ولا يُفتح إلا بكلمة مرور مالك المتجر.':'حساب الاشتراك مفتوح باسم مالك المتجر '+esc(su.username)+'، وسيُقفل تلقائيًا فور دخول أي مختص إلى النظام.'} الآن يدخل كل مختص بحسابه الخاص حسب اختصاصه: مالك/مدير، كبير محاسبين، محاسب، كاشير، أو فني. صلاحيات التشغيل اليومي والفرع والوردية وسجل التدقيق ترتبط بحساب المختص، لا بدخول الاشتراك.</div>
 <label>بريد حساب المختص</label><input id="s_email" type="email" autocomplete="off">${pwField('s_pass','كلمة مرور حساب المختص')}
-<p><button onclick="doSystemLogin(this)">دخول النظام</button> <button class="ghost" onclick="go('subscription')">رجوع لحساب الاشتراك</button></p>
+<p><button onclick="doSystemLogin(this)">دخول النظام</button> ${locked?'<button class="ghost" onclick="go(\'subscriptionUnlock\')">حساب الاشتراك 🔒</button>':'<button class="ghost" onclick="go(\'subscription\')">رجوع لحساب الاشتراك</button>'}</p>
 ${t.demo?`<p><span class="badge soon">تجريبي فقط</span> كلمة المرور Demo1234 — المالك demo@retail-manager.test · كبير المحاسبين chief@retail-manager.test · المحاسب accountant@retail-manager.test · الكاشير cashier@retail-manager.test · الفني technician@retail-manager.test</p>`:''}
 </div>`; }
-async function doSystemLogin(btn){ const t=subscriptionTenant(); if(!t) return go('login'); btn.disabled=true; btn.textContent='جارٍ الدخول…';
+async function doSystemLogin(btn){ const t=tenantContext(); if(!t) return go('login'); btn.disabled=true; btn.textContent='جارٍ الدخول…';
   const email=$('#s_email').value.trim().toLowerCase(), pass=$('#s_pass').value, fail=m=>{toast(m);btn.disabled=false;btn.textContent='دخول النظام';};
   const u=db.users.find(x=>x.email===email);
   if(!u||u.passHash!==await hash(pass)) return fail('بيانات دخول النظام غير صحيحة');
-  if(u.tenantId!==t.id) return fail('هذا الحساب لا يتبع متجر حساب الاشتراك المفتوح؛ لا يمكن دخول نظام متجر آخر من هنا');
+  if(u.tenantId!==t.id) return fail('هذا الحساب لا يتبع هذا المتجر؛ لا يمكن دخول نظام متجر آخر من هنا');
   if(u.archived) return fail('هذا الحساب مؤرشف وموقوف عن دخول النظام؛ راجع مالك المتجر');
   if(!C.canSystemLogin(u,t.id)) return fail('لا صلاحية لهذا الحساب لدخول نظام المتجر');
-  session={kind:'system',tenantId:t.id,subscriptionUserId:session.subscriptionUserId,userId:u.id}; saveSession(); clearWorkState(); tab='dashboard'; go('app'); toast('مرحبًا '+u.username+' — '+C.roleName(u.role)+' · '+(u.branch||'كل الفروع')); }
-function viewSubscription(){ const t=subscriptionTenant(), su=subscriptionUser(); if(!t) return go('login');
+  session={kind:'system',tenantId:t.id,subscriptionUserId:session.subscriptionUserId,userId:u.id,subscriptionLocked:true}; saveSession(); clearWorkState(); tab='dashboard'; go('app'); toast('مرحبًا '+u.username+' — '+C.roleName(u.role)+' · '+(u.branch||'كل الفروع')+' · حساب الاشتراك مقفل'); }
+function viewSubscriptionUnlock(){ const t=tenantContext(); if(!t) return go('login'); if(subscriptionUnlocked()) return go('subscription');
+  $('#app').innerHTML=`<h1>حساب الاشتراك مقفل 🔒</h1><div class="card" style="max-width:560px">
+<div class="notice">بيانات المنشأة والرقم الضريبي والباقة والترقية والتجديد والدعم لا تُفتح من داخل نظام المتجر. أدخل <b>كلمة مرور مالك المتجر</b> لفتح حساب اشتراك <b>${esc(t.shop)}</b>؛ فتحه سيغلق دخول المختص الحالي.</div>
+${pwField('unlock_pass','كلمة مرور مالك المتجر')}
+<p><button onclick="doSubscriptionUnlock(this)">فتح حساب الاشتراك</button> ${me()?'<button class="ghost" onclick="go(\'app\')">رجوع لنظام المتجر</button>':'<button class="ghost" onclick="go(\'systemLogin\')">رجوع لدخول النظام</button>'}</p></div>`; }
+async function doSubscriptionUnlock(btn){ const t=tenantContext(), owner=subscriptionUser(); if(!t||!owner) return go('login'); btn.disabled=true; btn.textContent='جارٍ التحقق…';
+  const pass=$('#unlock_pass').value, fail=m=>{toast(m);btn.disabled=false;btn.textContent='فتح حساب الاشتراك';};
+  if(owner.passHash!==await hash(pass)) return fail('كلمة مرور مالك المتجر غير صحيحة؛ بقي حساب الاشتراك مقفلًا');
+  if(me()){ audit('فتح حساب الاشتراك بكلمة مرور مالك المتجر'); save(); }
+  session={kind:'subscription',tenantId:t.id,subscriptionUserId:owner.id,subscriptionLocked:false}; saveSession(); clearWorkState(); go('subscription'); toast('فُتح حساب الاشتراك لمالك المتجر'); }
+function viewSubscription(){ const t=subscriptionTenant(), su=subscriptionUser(); if(!t) return go(tenantContext()?'subscriptionUnlock':'login');
   $('#app').innerHTML=`<h1>حساب اشتراك ${esc(t.shop)}</h1>
 <p><span class="badge good">مالك المتجر: ${esc(su.username)}</span> <span class="badge">${esc(su.mobile)}</span> <span class="badge">${esc(su.email)}</span> <span class="badge">${C.plan(t.plan).name}</span> ${t.status==='pending'?'<span class="badge soon">طلب مدفوع بانتظار اعتماد مالك المنصة</span>':''}</p>
-<div class="notice"><b>هذا حساب الاشتراك فقط:</b> الباقة والترقية والتجديد والدعم وبيانات المنشأة. لا يمنح وحده صلاحيات التشغيل اليومي. للعمل داخل المتجر انتقل لصفحة دخول النظام وادخل بحساب المختص واختصاصه.</div>
+<div class="notice"><b>هذا حساب الاشتراك فقط:</b> الباقة والترقية والتجديد والدعم وبيانات المنشأة. لا يمنح وحده صلاحيات التشغيل اليومي. للعمل داخل المتجر انتقل لصفحة دخول النظام وادخل بحساب المختص واختصاصه؛ عند دخوله يُقفل حساب الاشتراك تلقائيًا ولا يُفتح إلا بكلمة مرور مالك المتجر.</div>
 <p><button onclick="go('systemLogin')">دخول نظام المتجر</button> <button class="ghost" onclick="logout()">خروج الاشتراك</button></p>
 ${t.demo?`<div class="notice"><b>حساب اشتراك تجريبي للاختبار فقط.</b> اضغط «دخول نظام المتجر» ثم ادخل كمالك أو كبير محاسبين أو محاسب أو كاشير أو فني بكلمة المرور Demo1234. <button class="warn" onclick="resetDemo()">إعادة ضبط المتجر التجريبي</button></div>`:''}
 ${trialBanner()}${expiryNotice()}
@@ -213,12 +226,12 @@ function broadcast(){ const v=$('#bc').value.trim(); if(!v) return toast('اكت
 const TABS=[['dashboard','لوحة المحل'],['pos','نقطة البيع'],['products','المنتجات والمخزون'],['branches','الفروع والمستودعات'],['people','العملاء والموردون'],['purchases','المشتريات'],['finance','المصروفات والإيرادات'],['service','الصيانة والضمان'],['loyalty','الولاء والعروض'],['documents','السجلات الحكومية'],['hr','العمال والرواتب'],['reports','التقارير']];
 function expiryNotice(){ const t=myTenant(); if(!t||t.trialEndsAt) return ''; if(!t.endsAt) return `<div class="notice">باقتك <b>${C.plan(t.plan).name}</b> مفعّلة.</div>`;
   const s=C.expiryStatus(t.endsAt);
-  return `<div class="notice">باقتك <b>${C.plan(t.plan).name}</b> — ${s.label} (${t.endsAt}). ${s.days<=30?'<button onclick="go(\'subscription\')">ترقية / تجديد من حساب الاشتراك</button>':''}</div>`; }
+  return `<div class="notice">باقتك <b>${C.plan(t.plan).name}</b> — ${s.label} (${t.endsAt}). ${s.days<=30?'<button onclick="go(\'subscriptionUnlock\')">ترقية / تجديد من حساب الاشتراك 🔒</button>':''}</div>`; }
 function trialInfo(){ return C.trialStatus(myTenant()); }
 function servicesClosed(){ const t=myTenant(); return !!t && trialInfo().expired && !t.paid; }
-function guardWrite(permission){ if(permission&&requirePermission(permission)) return true; if(servicesClosed()){ toast('انتهت التجربة المجانية وأُغلقت الخدمات المدفوعة؛ بياناتك محفوظة ويمكنك الاطلاع والتصدير أو ترقية الباقة'); go('subscription'); return true; } return false; }
+function guardWrite(permission){ if(permission&&requirePermission(permission)) return true; if(servicesClosed()){ toast('انتهت التجربة المجانية وأُغلقت الخدمات المدفوعة؛ بياناتك محفوظة ويمكنك الاطلاع والتصدير أو ترقية الباقة'); go('subscriptionUnlock'); return true; } return false; }
 function trialBanner(){ const s=trialInfo(); if(s.key==='none') return '';
-  if(s.expired) return `<div class="notice">انتهت تجربتك المجانية (14 يومًا) وأُغلقت الخدمات المدفوعة. بياناتك محفوظة دون حذف، ويمكنك الاطلاع والتصدير الأساسي. <button onclick="go('subscription')">ترقية الباقة من حساب الاشتراك</button></div>`;
+  if(s.expired) return `<div class="notice">انتهت تجربتك المجانية (14 يومًا) وأُغلقت الخدمات المدفوعة. بياناتك محفوظة دون حذف، ويمكنك الاطلاع والتصدير الأساسي. <button onclick="go('subscriptionUnlock')">ترقية الباقة من حساب الاشتراك 🔒</button></div>`;
   return `<div class="notice">تجربتك المجانية كاملة الخدمات: متبقٍ <b>${s.days} يوم</b>. بعدها يمكنك ترقية الباقة أو تُغلق الخدمات المدفوعة مع بقاء بياناتك والاطلاع والتصدير الأساسي.</div>`; }
 function viewApp(){ const u=me(),t=myTenant(); if(!t) return go('login'); if(!u) return go('systemLogin');
   $('#app').innerHTML=`<h1>${esc(t.shop)}</h1><p><span class="badge good">${esc(u.username)}</span> <span class="badge">${esc(u.mobile)}</span> <span class="badge">${esc(u.email)}</span> <span class="badge">${C.roleName(u.role)}</span> <span class="badge">${esc(u.branch||'كل الفروع')}</span> <span class="badge">${C.plan(t.plan).name}</span> ${t.status==='pending'?'<span class="badge soon">طلب مدفوع بانتظار اعتماد المالك</span>':''}</p>
@@ -232,7 +245,7 @@ function tabDashboard(){ const inv=active('invoices').filter(i=>i.status!=='retu
   const exp=active('expenses').reduce((s,e)=>s+(Number(e.amount)||0),0), inc=active('incomes').reduce((s,e)=>s+(Number(e.amount)||0),0);
   const low=active('products').filter(p=>C.stockOf(rows('stockMoves'),p.id)<=(Number(p.minStock)||0));
   const docs=active('documents').map(d=>({d,s:C.expiryStatus(d.expiry)})).filter(x=>x.s.days!==null&&x.s.days<=30);
-  $('#tabbody').innerHTML=`${myTenant().demo&&me().role==='store_owner'?`<div class="card"><h3>حسابات المتجر التجريبي لكل دور</h3><p>لتبديل الدور اضغط «تبديل المختص» في الأعلى ثم ادخل من صفحة دخول النظام بأي بريد وكلمة المرور <b>Demo1234</b>، دون إغلاق حساب الاشتراك:</p>
+  $('#tabbody').innerHTML=`${myTenant().demo&&me().role==='store_owner'?`<div class="card"><h3>حسابات المتجر التجريبي لكل دور</h3><p>لتبديل الدور اضغط «تبديل المختص» في الأعلى ثم ادخل من صفحة دخول النظام بأي بريد وكلمة المرور <b>Demo1234</b>، وحساب الاشتراك يبقى مقفلًا أثناء دخول النظام:</p>
   <div class="table-wrap"><table><tr><th>الدور</th><th>بريد الدخول التجريبي</th><th>يستطيع</th><th>لا يستطيع</th></tr>
   <tr><td>مالك المتجر / المدير</td><td>demo@retail-manager.test</td><td>كل شيء والحسابات والإعدادات</td><td>--</td></tr>
   <tr><td>كبير المحاسبين</td><td>chief@retail-manager.test</td><td>المالية والمشتريات والتقارير واعتماد الرواتب</td><td>نقطة البيع والإعدادات والترقية</td></tr>
@@ -666,7 +679,7 @@ function restoreBackup(input){ const f=input.files[0]; if(!f) return;
     catch(e){ toast('الملف غير صالح، لم يتغير شيء'); } }); }
 
 /* ---------- ترقية وتجديد ---------- */
-function tabUpgrade(){ const t=subscriptionTenant(); if(!t) return go('login');
+function tabUpgrade(){ const t=subscriptionTenant(); if(!t) return go(tenantContext()?'subscriptionUnlock':'login');
   $('#tabbody').innerHTML=`<h3>باقتك الحالية: ${C.plan(t.plan).name}</h3>${expiryNotice()}
 <div class="card"><label>كود الخصم (اختياري)</label><input id="up_coupon" autocomplete="off" placeholder="بلا خصم">
 <button class="ghost" onclick="applyUpgradeCoupon()">تطبيق الكود</button> <span id="up_msg" class="badge">بلا خصم</span></div>
@@ -685,7 +698,7 @@ function upgradeTo(planId){ const t=subscriptionTenant(); if(!t) return toast('�
     toast(price.final===0?'فُعّلت باقة '+p.name+' مجانًا بالكود':'سُجل طلب الترقية بانتظار اعتماد المالك'); render(); }); }
 
 /* ---------- الدعم والبريد الداخلي ---------- */
-function tabSupport(){ const t=subscriptionTenant(); if(!t) return go('login'); const msgs=rows('messages').filter(m=>!m.archived);
+function tabSupport(){ const t=subscriptionTenant(); if(!t) return go(tenantContext()?'subscriptionUnlock':'login'); const msgs=rows('messages').filter(m=>!m.archived);
   $('#tabbody').innerHTML=`<div class="card"><h3>مراسلة مالك المنصة (بريد داخلي)</h3>
 <label>الموضوع</label><input id="sup_sub"><label>الرسالة</label><textarea id="sup_body" rows="4"></textarea>
 <button onclick="sendSupport()">إرسال داخل النظام</button></div>
