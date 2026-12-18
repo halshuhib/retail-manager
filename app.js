@@ -2,7 +2,7 @@
 const C = window.RetailCore, $ = s => document.querySelector(s);
 const OWNER_EMAIL = 'halshuhiyb@gmail.com';
 const DB_KEY = 'retail_manager_db_v1', SES_KEY = 'retail_manager_session_v1';
-const COLS = ['branches','warehouses','products','stockMoves','customers','suppliers','invoices','purchases','expenses','incomes','serviceOrders','warranties','offers','documents','employees','attendance','leaves','shifts','messages','audit'];
+const COLS = ['branches','warehouses','products','stockMoves','customers','suppliers','invoices','purchases','expenses','incomes','serviceOrders','warranties','offers','documents','employees','attendance','leaves','shifts','messages','audit','payrollApprovals'];
 let db = load(), session = loadSession(), view = 'home', tab = 'dashboard', cart = [], appliedCoupon = null;
 let posCustomerId = '', posMobileInput = '', posCustomerNameInput = '', posLoyaltyState = {status:'idle'};
 function normalizeCustomerRecords(){ let changed=false; (db.customers||[]).forEach(c=>{ const key=C.customerMobileKey(c.mobileKey||c.mobile); if(key&&(c.mobile!==key||c.mobileKey!==key)){c.mobile=key;c.mobileKey=key;changed=true;} }); (db.invoices||[]).forEach(i=>{ if(i.customerId&&!i.customerMobileKey){ const c=(db.customers||[]).find(x=>x.id===i.customerId&&x.tenantId===i.tenantId); if(c&&c.mobileKey){i.customerMobile=c.mobileKey;i.customerMobileKey=c.mobileKey;changed=true;} } }); if(changed) save(); }
@@ -19,7 +19,9 @@ function me(){ return session&&session.userId?db.users.find(u=>u.id===session.us
 function myTenant(){ const u=me(); return u?db.tenants.find(t=>t.id===u.tenantId):null; }
 function isOwner(){ return !!(session&&session.owner); }
 function rows(col){ const t=myTenant(); return t?C.tenantRows(db[col],t.id):[]; }
-function audit(action){ const t=myTenant(); if(t) db.audit.push({id:C.uid('a'),tenantId:t.id,action,by:me()?.username||'',at:new Date().toISOString()}); }
+function audit(action){ const t=myTenant(),u=me(); if(t) db.audit.push({id:C.uid('a'),tenantId:t.id,action,by:u?.username||'',role:u?.role||'',roleName:u?C.roleName(u.role):'',branch:u?.branch||'',at:new Date().toISOString()}); }
+function can(permission){ const u=me(); return !!u&&C.can(u.role,permission); }
+function requirePermission(permission){ if(can(permission)) return false; toast('ليست لديك صلاحية لهذا الإجراء بدورك الحالي ('+(me()?C.roleName(me().role):'غير مسجل')+')'); return true; }
 function confirmDlg(title,body,onYes){ const d=$('#dlg'); d.innerHTML=`<h3>${esc(title)}</h3><p>${esc(body)}</p><div style="display:flex;gap:10px"><button id="dy">تأكيد</button><button class="ghost" id="dn">إلغاء</button></div>`; d.showModal(); $('#dn').onclick=()=>d.close(); $('#dy').onclick=()=>{d.close();onYes();}; }
 function setTheme(t){ document.body.dataset.theme=t; localStorage.setItem('retail_theme',t); }
 setTheme(localStorage.getItem('retail_theme')||'beige');
@@ -39,8 +41,8 @@ function viewHome(){ $('#app').innerHTML=`
 <section class="hero"><h1>محلك كاملًا في مكان واحد</h1>
 <p>فروع ومستودعات ونقطة بيع ومخزون وصيانة وتركيبات وضمان وولاء وعروض وعمال ورواتب وسجلات وتقارير — بالعربية وببساطة، دون خبرة تقنية.</p>
 <p><span class="badge good">تجربة مجانية 14 يومًا كاملة</span></p><p><button onclick="go('register')">ابدأ مجانًا</button> <button class="ghost" onclick="enterDemo()">جرّب متجرًا جاهزًا بالمنتجات</button> <button class="ghost" onclick="go('plans')">شاهد الباقات</button></p>
-<div class="notice"><b>حساب تجريبي جاهز للاختبار فقط:</b> منتجات ومخزون وعملاء ولاء وكاشير ووردية ومبيعات ومرتجع وصيانة ورواتب ومالية. بياناته موسومة ومعزولة ولا تختلط بمتجر حقيقي. الدخول بضغطة واحدة أو بالبريد <b>demo@retail-manager.test</b> وكلمة المرور <b>Demo1234</b>.</div>
-<div class="notice">نسخة تجريبية تعمل محليًا في متصفحك الآن بصفر تكلفة، وبمعمارية قابلة للنقل لاحقًا لقاعدة بيانات مدفوعة بعد الاشتراكات. الفوترة والضريبة حقول قابلة للتوسع وليست فوترة معتمدة من هيئة الزكاة والضريبة والجمارك بعد، ولا بيع أو قبض قبل إعلان فتح الدفع.</div></section>
+<div class="notice"><b>حساب تجريبي جاهز للاختبار فقط:</b> منتجات ومخزون وعملاء ولاء وكاشير ووردية ومبيعات ومرتجع وصيانة ورواتب ومالية. بياناته موسومة ومعزولة ولا تختلط بمتجر حقيقي. الدخول بضغطة واحدة كمالك تجريبي، أو جرّب حسابات الأدوار بنفس كلمة المرور <b>Demo1234</b>: كبير المحاسبين <b>chief@retail-manager.test</b>، المحاسب <b>accountant@retail-manager.test</b>، الكاشير <b>cashier@retail-manager.test</b>، الفني <b>technician@retail-manager.test</b>.</div>
+<div class="notice">نسخة تجريبية تعمل محليًا في متصفحك الآن بصفر تكلفة، وبمعمارية قابلة للنقل لاحقًا لقاعدة بيانات مدفوعة بعد الاشتراكات. الفاتورة الضريبية المبسطة بشكلها ومحتواها وQR TLV عند وجود رقم ضريبي صحيح، والضريبة إجبارية للمسجل ولا تُستخدم لغير المسجل؛ وليس هذا اعتمادًا أو ربطًا رسميًا مع هيئة الزكاة والضريبة والجمارك بعد، ولا بيع أو قبض قبل إعلان فتح الدفع.</div></section>
 <div class="grid">${[['🧾 نقطة بيع وورديات','بيع نقدي وشبكة وآجل ومرتجع وإقفال كاشير'],['📦 مخزون ومستودعات','باركود وتحويل وجرد وتنبيه نفاد'],['🔧 صيانة وضمان','أوامر عمل وفنيون وقطع وتركيبات'],['🎁 ولاء وعروض','نقاط وكوبونات وخصومات'],['👥 عمال ورواتب','حضور وإجازات ومسير رواتب'],['📊 تقارير','ربح ومبيعات وتصدير Excel وطباعة']].map(([t,d])=>`<div class="card"><h3>${t}</h3><p>${d}</p></div>`).join('')}</div>
 <h2>خدمات مجانية دون حساب</h2>
 <div class="grid">
@@ -70,6 +72,10 @@ function viewRegister(){ $('#app').innerHTML=`<h1>إنشاء اشتراك محل
 <div><label>رقم الجوال *</label><input id="r_mobile" placeholder="05xxxxxxxx" autocomplete="off"></div>
 <div><label>البريد الإلكتروني *</label><input id="r_email" type="email" autocomplete="off"></div>
 <div><label>اسم المحل / المنشأة *</label><input id="r_shop"></div>
+<div><label>الاسم القانوني للمنشأة (للفاتورة)</label><input id="r_legal" autocomplete="off"></div>
+<div><label>عنوان المنشأة (للفاتورة)</label><input id="r_address" autocomplete="off"></div>
+<div><label>رقم السجل التجاري (10 أرقام)</label><input id="r_cr" inputmode="numeric" autocomplete="off"></div>
+<div><label>الرقم الضريبي إن كنت مسجلًا (15 رقمًا يبدأ وينتهي بـ3)</label><input id="r_vat" inputmode="numeric" autocomplete="off" placeholder="اتركه فارغًا إن لم تكن مسجلًا"></div>
 <div><label>الباقة</label><select id="r_plan" onchange="pickedPlan=this.value;updCoupon()">${C.PLANS.map(p=>`<option value="${p.id}" ${p.id===pickedPlan?'selected':''}>${p.name} — ${p.price?money(p.price)+' سنويًا':'مجانية'}</option>`).join('')}</select></div>
 <div><label>كود الخصم (اختياري)</label><input id="r_coupon" autocomplete="off" placeholder="بلا خصم"></div>
 </div>${pwField('r_pass','كلمة المرور * (8 أحرف على الأقل وفيها حرف ورقم)')}
@@ -87,7 +93,7 @@ async function applyCouponUI(){ const code=$('#r_coupon').value.trim(); const m=
   appliedCoupon=c; const p=C.plan(pickedPlan), r=C.applyCoupon(p.price,c);
   m.textContent=`خصم ${c.percent}% — يصبح ${money(r.final)}`; m.className='badge good'; }
 async function doRegister(btn){ btn.disabled=true; btn.textContent='جارٍ الإنشاء…';
-  const username=$('#r_user').value.trim(), mobile=$('#r_mobile').value.trim(), email=$('#r_email').value.trim().toLowerCase(), shop=$('#r_shop').value.trim(), pass=$('#r_pass').value;
+  const username=$('#r_user').value.trim(), mobile=$('#r_mobile').value.trim(), email=$('#r_email').value.trim().toLowerCase(), shop=$('#r_shop').value.trim(), pass=$('#r_pass').value, legalName=$('#r_legal').value.trim(), address=$('#r_address').value.trim(), commercialRegister=C.normalizeDigits($('#r_cr').value), vatNumber=C.normalizeDigits($('#r_vat').value);
   const fail=m=>{toast(m);btn.disabled=false;btn.textContent='إنشاء الاشتراك والدخول';};
   if(!username||!shop) return fail('أدخل اسم المستخدم واسم المحل');
   if(!C.validMobile(mobile)) return fail('رقم الجوال غير صحيح، مثال 05xxxxxxxx');
@@ -95,13 +101,16 @@ async function doRegister(btn){ btn.disabled=true; btn.textContent='جارٍ ا�
   if(email===OWNER_EMAIL) return fail('هذا بريد مالك المنصة؛ اشترك ببريد منفصل وكود خصم');
   if(email===C.DEMO.email) return fail('هذا حساب تجريبي جاهز؛ ادخل من زر المتجر التجريبي');
   if(!C.validPassword(pass)) return fail('كلمة المرور 8 أحرف على الأقل وفيها حرف ورقم');
+  if(commercialRegister&&!C.validCrNumber(commercialRegister)) return fail('رقم السجل التجاري يجب أن يكون 10 أرقام، أو اتركه فارغًا');
+  if(vatNumber&&!C.validVatNumber(vatNumber)) return fail('الرقم الضريبي غير صحيح؛ يجب أن يكون 15 رقمًا يبدأ وينتهي بـ3، أو اتركه فارغًا إن لم تكن مسجلًا فلن تُستخدم الضريبة');
   if(!$('#r_privacy').checked) return fail('وافق على سياسة الخصوصية أولًا');
   if(db.users.some(u=>u.email===email)) return fail('هذا البريد مسجل؛ سجّل الدخول');
   const p=C.plan(pickedPlan), price=C.applyCoupon(p.price,appliedCoupon);
-  const freeByCoupon=p.price>0&&price.final===0; const tenant={id:C.uid('t'),shop,plan:p.id,status:(!p.price||price.final===0)?'active':'pending',paid:freeByCoupon,trialEndsAt:freeByCoupon?null:new Date(Date.now()+14*864e5).toISOString(),endsAt:p.days?new Date(Date.now()+p.days*864e5).toISOString().slice(0,10):null,createdAt:new Date().toISOString(),promo:$('#r_promo').checked,taxRate:15,loyaltyRate:1};
-  const user={id:C.uid('u'),tenantId:tenant.id,username,mobile:C.normalizeSaudiMobile(mobile),email,passHash:await hash(pass),role:'owner'};
+  const freeByCoupon=p.price>0&&price.final===0; const tenant={id:C.uid('t'),shop,plan:p.id,status:(!p.price||price.final===0)?'active':'pending',paid:freeByCoupon,trialEndsAt:freeByCoupon?null:new Date(Date.now()+14*864e5).toISOString(),endsAt:p.days?new Date(Date.now()+p.days*864e5).toISOString().slice(0,10):null,createdAt:new Date().toISOString(),promo:$('#r_promo').checked,legalName:legalName||shop,address,commercialRegister,vatNumber,taxRate:C.effectiveTaxRate({vatNumber}),loyaltyRate:1};
+  const branchId=C.uid('b'), employeeId=C.uid('emp'); const user={id:C.uid('u'),tenantId:tenant.id,employeeId,username,mobile:C.normalizeSaudiMobile(mobile),email,passHash:await hash(pass),role:'store_owner',branchId,branch:'الفرع الرئيسي',archived:false};
   db.tenants.push(tenant); db.users.push(user);
-  db.branches.push({id:C.uid('b'),tenantId:tenant.id,name:'الفرع الرئيسي',city:'',archived:false});
+  db.branches.push({id:branchId,tenantId:tenant.id,name:'الفرع الرئيسي',city:'',address,commercialRegister,archived:false});
+  db.employees.push({id:employeeId,tenantId:tenant.id,name:username,job:'مالك المتجر / المدير',role:'store_owner',branchId,branch:'الفرع الرئيسي',mobile:user.mobile,email,salary:0,allowances:0,archived:false});
   db.warehouses.push({id:C.uid('w'),tenantId:tenant.id,name:'المستودع الرئيسي',branch:'الفرع الرئيسي',archived:false});
   save(); session={userId:user.id}; localStorage.setItem(SES_KEY,JSON.stringify(session)); tab='dashboard'; go('app');
   toast(freeByCoupon?'أهلًا '+username+'، اشتراكك مجاني بالكود ومفعّل':'أهلًا '+username+'، بدأت تجربتك المجانية 14 يومًا كاملة'); }
@@ -118,17 +127,18 @@ async function doLogin(btn){ btn.disabled=true; btn.textContent='جارٍ الد
     session={owner:true}; localStorage.setItem(SES_KEY,JSON.stringify(session)); return go('owner'); }
   const u=db.users.find(x=>x.email===email);
   if(!u||u.passHash!==await hash(pass)) return fail('بيانات الدخول غير صحيحة');
-  session={userId:u.id}; localStorage.setItem(SES_KEY,JSON.stringify(session)); tab='dashboard'; go('app'); toast('مرحبًا '+u.username); }
+  if(u.archived) return fail('هذا الحساب مؤرشف وموقوف عن الدخول؛ راجع مالك المتجر');
+  session={userId:u.id}; localStorage.setItem(SES_KEY,JSON.stringify(session)); tab='dashboard'; go('app'); toast('مرحبًا '+u.username+' — '+C.roleName(u.role)); }
 
 
 /* ---------- المتجر التجريبي المعزول ---------- */
 async function seedDemo(){
   const seed=C.buildDemoData(new Date().toISOString());
   db.tenants=db.tenants.filter(t=>t.id!==C.DEMO.tenantId);
-  db.users=db.users.filter(u=>u.id!==C.DEMO.userId&&u.email!==C.DEMO.email);
-  COLS.forEach(col=>{ db[col]=(db[col]||[]).filter(r=>r.tenantId!==C.DEMO.tenantId); db[col].push(...seed[col]); });
-  seed.user.passHash=await hash(C.DEMO.password);
-  db.tenants.push(seed.tenant); db.users.push(seed.user); save();
+  db.users=db.users.filter(u=>u.tenantId!==C.DEMO.tenantId&&!String(u.email||'').endsWith('@retail-manager.test'));
+  COLS.forEach(col=>{ db[col]=(db[col]||[]).filter(r=>r.tenantId!==C.DEMO.tenantId); db[col].push(...(seed[col]||[])); });
+  for(const u of seed.users) u.passHash=await hash(C.DEMO.password);
+  db.tenants.push(seed.tenant); db.users.push(...seed.users); save();
 }
 async function enterDemo(){ await seedDemo(); session={userId:C.DEMO.userId}; localStorage.setItem(SES_KEY,JSON.stringify(session)); cart=[]; posCustomerId=''; posMobileInput=''; posCustomerNameInput=''; posLoyaltyState={status:'idle'}; tab='dashboard'; go('app'); toast('دخلت المتجر التجريبي — بيانات للاختبار فقط'); }
 function resetDemo(){ confirmDlg('إعادة ضبط المتجر التجريبي','تُستبدل بيانات المتجر التجريبي فقط بنسخة نظيفة، ولا تتأثر أي بيانات حقيقية. متابعة؟',async()=>{ await enterDemo(); toast('أُعيد ضبط المتجر التجريبي'); }); }
@@ -171,22 +181,29 @@ function expiryNotice(){ const t=myTenant(); if(!t||t.trialEndsAt) return ''; if
   return `<div class="notice">باقتك <b>${C.plan(t.plan).name}</b> — ${s.label} (${t.endsAt}). ${s.days<=30?'<button onclick="tab=\'upgrade\';render()">ترقية / تجديد الآن</button>':''}</div>`; }
 function trialInfo(){ return C.trialStatus(myTenant()); }
 function servicesClosed(){ const t=myTenant(); return !!t && trialInfo().expired && !t.paid; }
-function guardWrite(){ if(servicesClosed()){ toast('انتهت التجربة المجانية وأُغلقت الخدمات المدفوعة؛ بياناتك محفوظة ويمكنك الاطلاع والتصدير أو ترقية الباقة'); tab='upgrade'; render(); return true; } return false; }
+function guardWrite(permission){ if(permission&&requirePermission(permission)) return true; if(servicesClosed()){ toast('انتهت التجربة المجانية وأُغلقت الخدمات المدفوعة؛ بياناتك محفوظة ويمكنك الاطلاع والتصدير أو ترقية الباقة'); if(can('upgrade.manage')) tab='upgrade'; render(); return true; } return false; }
 function trialBanner(){ const s=trialInfo(); if(s.key==='none') return '';
   if(s.expired) return `<div class="notice">انتهت تجربتك المجانية (14 يومًا) وأُغلقت الخدمات المدفوعة. بياناتك محفوظة دون حذف، ويمكنك الاطلاع والتصدير الأساسي. <button onclick="tab='upgrade';render()">ترقية الباقة الآن</button></div>`;
   return `<div class="notice">تجربتك المجانية كاملة الخدمات: متبقٍ <b>${s.days} يوم</b>. بعدها يمكنك ترقية الباقة أو تُغلق الخدمات المدفوعة مع بقاء بياناتك والاطلاع والتصدير الأساسي.</div>`; }
 function viewApp(){ const u=me(),t=myTenant(); if(!u||!t) return go('login');
-  $('#app').innerHTML=`<h1>${esc(t.shop)}</h1><p><span class="badge good">${esc(u.username)}</span> <span class="badge">${esc(u.mobile)}</span> <span class="badge">${esc(u.email)}</span> <span class="badge">${C.plan(t.plan).name}</span> ${t.status==='pending'?'<span class="badge soon">طلب مدفوع بانتظار اعتماد المالك</span>':''}</p>
+  $('#app').innerHTML=`<h1>${esc(t.shop)}</h1><p><span class="badge good">${esc(u.username)}</span> <span class="badge">${esc(u.mobile)}</span> <span class="badge">${esc(u.email)}</span> <span class="badge">${C.roleName(u.role)}</span> <span class="badge">${esc(u.branch||'كل الفروع')}</span> <span class="badge">${C.plan(t.plan).name}</span> ${t.status==='pending'?'<span class="badge soon">طلب مدفوع بانتظار اعتماد المالك</span>':''}</p>
 ${t.demo?`<div class="notice"><b>وضع تجريبي للاختبار فقط</b> — كل البيانات موسومة ومعزولة عن أي متجر حقيقي. جرّب البيع والولاء والإرجاع والكاشير والحسابات، ثم أعد الضبط لترجع البيانات كما كانت. <button class="warn" onclick="resetDemo()">إعادة ضبط المتجر التجريبي</button></div>`:''}${trialBanner()}${expiryNotice()}
-<div class="tabs no-print">${TABS.map(([k,n])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${n}</button>`).join('')}</div>
+<div class="tabs no-print">${TABS.filter(([k])=>C.tabsForRole(u.role).includes(k)).map(([k,n])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${n}</button>`).join('')}</div>
 <div id="tabbody"></div>`;
+  const allowed=C.tabsForRole(u.role); if(!allowed.includes(tab)) tab=allowed[0]||'dashboard';
   ({dashboard:tabDashboard,pos:tabPos,products:()=>crudTab('products'),branches:tabBranches,people:tabPeople,purchases:()=>crudTab('purchases'),finance:tabFinance,service:tabService,loyalty:tabLoyalty,documents:()=>crudTab('documents'),hr:tabHr,reports:tabReports,upgrade:tabUpgrade,support:tabSupport}[tab]||tabDashboard)(); }
 function active(col){ return rows(col).filter(r=>!r.archived); }
 function tabDashboard(){ const inv=active('invoices').filter(i=>i.status!=='returned'), sales=inv.reduce((s,i)=>s+i.total,0), profit=inv.reduce((s,i)=>s+i.profit,0);
   const exp=active('expenses').reduce((s,e)=>s+(Number(e.amount)||0),0), inc=active('incomes').reduce((s,e)=>s+(Number(e.amount)||0),0);
   const low=active('products').filter(p=>C.stockOf(rows('stockMoves'),p.id)<=(Number(p.minStock)||0));
   const docs=active('documents').map(d=>({d,s:C.expiryStatus(d.expiry)})).filter(x=>x.s.days!==null&&x.s.days<=30);
-  $('#tabbody').innerHTML=`<div class="grid">
+  $('#tabbody').innerHTML=`${myTenant().demo&&me().role==='store_owner'?`<div class="card"><h3>حسابات المتجر التجريبي لكل دور</h3><p>اخرج ثم ادخل بأي بريد وكلمة المرور <b>Demo1234</b> لاختبار الصلاحيات:</p>
+  <div class="table-wrap"><table><tr><th>الدور</th><th>بريد الدخول التجريبي</th><th>يستطيع</th><th>لا يستطيع</th></tr>
+  <tr><td>مالك المتجر / المدير</td><td>demo@retail-manager.test</td><td>كل شيء والحسابات والإعدادات</td><td>--</td></tr>
+  <tr><td>كبير المحاسبين</td><td>chief@retail-manager.test</td><td>المالية والمشتريات والتقارير واعتماد الرواتب</td><td>نقطة البيع والإعدادات والترقية</td></tr>
+  <tr><td>محاسب</td><td>accountant@retail-manager.test</td><td>قيود المالية والمشتريات والتقارير</td><td>الرواتب والإعدادات ونقطة البيع</td></tr>
+  <tr><td>كاشير</td><td>cashier@retail-manager.test</td><td>البيع والولاء بالجوال وورديته بفرعه</td><td>الحسابات والرواتب والإعدادات والتقارير</td></tr>
+  <tr><td>فني صيانة</td><td>technician@retail-manager.test</td><td>الصيانة والتركيب والضمان</td><td>المالية والرواتب والإعدادات</td></tr></table></div></div>`:''}<div class="grid">
 ${[['مبيعات',money(sales)],['ربح المبيعات',money(profit)],['مصروفات',money(exp)],['إيرادات أخرى',money(inc)],['منتجات',active('products').length],['فواتير',inv.length],['أوامر صيانة مفتوحة',active('serviceOrders').filter(o=>o.status!=='done').length],['عملاء',active('customers').length]].map(([n,v])=>`<div class="card"><h3>${n}</h3><div class="kpi">${v}</div></div>`).join('')}</div>
 ${low.length?`<div class="notice">⚠ تنبيه نفاد: ${low.map(p=>esc(p.name)+' ('+C.stockOf(rows('stockMoves'),p.id)+')').join('، ')}</div>`:''}
 ${docs.length?`<div class="notice">⚠ وثائق قاربت الانتهاء: ${docs.map(x=>esc(x.d.name)+' — '+x.s.label).join('، ')}</div>`:''}
@@ -196,9 +213,9 @@ ${myTenant().demo?`<div class="card"><h3>جولة اختبار سريعة</h3><p
 /* ---------- CRUD عام ---------- */
 const SCHEMAS={
  products:{title:'المنتجات والمخزون',fields:[['name','اسم المنتج *'],['barcode','الباركود'],['category','الفئة'],['price','سعر البيع','number'],['cost','التكلفة','number'],['minStock','حد تنبيه النفاد','number'],['warrantyMonths','ضمان بالأشهر','number']],cols:['name','barcode','category','price','cost']},
- branches:{title:'الفروع',fields:[['name','اسم الفرع *'],['city','المدينة'],['phone','جوال الفرع']],cols:['name','city','phone']},
+ branches:{title:'الفروع',fields:[['name','اسم الفرع *'],['city','المدينة'],['phone','جوال الفرع'],['address','عنوان الفرع للفاتورة'],['commercialRegister','رقم السجل التجاري للفرع (10 أرقام)']],cols:['name','city','phone','address','commercialRegister']},
  warehouses:{title:'المستودعات',fields:[['name','اسم المستودع *'],['branch','الفرع']],cols:['name','branch']},
- customers:{title:'العملاء — الجوال هو المفتاح الأساسي',fields:[['mobile','رقم الجوال * (المفتاح الأساسي)'],['name','اسم العميل (اختياري)'],['creditLimit','حد الائتمان','number']],cols:['mobile','name','creditLimit','points']},
+ customers:{title:'العملاء — الجوال هو المفتاح الأساسي',fields:[['mobile','رقم الجوال * (المفتاح الأساسي)'],['name','اسم العميل (اختياري)'],['creditLimit','حد الائتمان','number'],['vatNumber','الرقم الضريبي للعميل إن وجد'],['address','عنوان العميل']],cols:['mobile','name','creditLimit','points','vatNumber']},
  suppliers:{title:'الموردون',fields:[['name','اسم المورد *'],['mobile','الجوال'],['terms','آجل السداد']],cols:['name','mobile','terms']},
  purchases:{title:'المشتريات',fields:[['supplier','المورد *'],['product','المنتج'],['qty','الكمية','number'],['amount','المبلغ','number'],['due','تاريخ الاستحقاق','date'],['status','الحالة','select:غير مسددة,مسددة جزئيًا,مسددة']],cols:['supplier','product','qty','amount','due','status']},
  expenses:{title:'المصروفات',fields:[['name','البند *'],['amount','المبلغ','number'],['date','التاريخ','date'],['category','الفئة']],cols:['name','amount','date','category']},
@@ -207,22 +224,22 @@ const SCHEMAS={
  warranties:{title:'الضمانات',fields:[['customer','العميل *'],['product','المنتج'],['serial','الرقم التسلسلي'],['starts','يبدأ','date'],['ends','ينتهي','date'],['provider','ضمان محل / وكيل']],cols:['customer','product','serial','ends','provider']},
  offers:{title:'العروض والكوبونات',fields:[['name','اسم العرض *'],['code','الكود'],['percent','خصم %','number'],['ends','ينتهي','date']],cols:['name','code','percent','ends']},
  documents:{title:'السجلات والوثائق الحكومية',fields:[['name','الوثيقة *'],['number','الرقم'],['issuer','الجهة'],['expiry','تاريخ الانتهاء','date']],cols:['name','number','issuer','expiry']},
- employees:{title:'العمال',fields:[['name','اسم العامل *'],['job','الوظيفة'],['mobile','الجوال'],['salary','الراتب الأساسي','number'],['allowances','البدلات','number'],['docExpiry','انتهاء الإقامة/الرخصة','date']],cols:['name','job','salary','allowances','docExpiry']},
+ employees:{title:'العمال',fields:[['name','اسم العامل *'],['job','الوظيفة'],['role','الدور داخل المتجر','select:store_owner=مالك المتجر / المدير,chief_accountant=كبير المحاسبين,accountant=محاسب,cashier=كاشير,technician=فني صيانة'],['branch','الفرع'],['email','بريد حساب الدخول','email'],['mobile','الجوال'],['salary','الراتب الأساسي','number'],['allowances','البدلات','number'],['docExpiry','انتهاء الإقامة/الرخصة','date']],cols:['name','job','role','branch','email','salary','allowances','docExpiry']},
  attendance:{title:'الحضور',fields:[['employeeName','العامل *'],['date','التاريخ','date'],['status','الحالة','select:present,absent,late']],cols:['employeeName','date','status']},
  leaves:{title:'الإجازات',fields:[['employeeName','العامل *'],['from','من','date'],['to','إلى','date'],['type','النوع','select:سنوية,مرضية,اضطرارية']],cols:['employeeName','from','to','type']}
 };
-const COL_LABEL={name:'الاسم',barcode:'الباركود',category:'الفئة',price:'السعر',cost:'التكلفة',city:'المدينة',phone:'الجوال',branch:'الفرع',mobile:'الجوال',creditLimit:'حد الائتمان',points:'نقاط الولاء',terms:'الآجل',supplier:'المورد',product:'المنتج',qty:'الكمية',amount:'المبلغ',due:'الاستحقاق',status:'الحالة',date:'التاريخ',customer:'العميل',device:'الجهاز',type:'النوع',technician:'الفني',serial:'التسلسلي',ends:'ينتهي',provider:'الضمان',code:'الكود',percent:'خصم %',number:'الرقم',issuer:'الجهة',expiry:'الانتهاء',job:'الوظيفة',salary:'الراتب',allowances:'البدلات',docExpiry:'انتهاء الوثيقة',employeeName:'العامل',from:'من',to:'إلى'};
+const COL_LABEL={name:'الاسم',barcode:'الباركود',category:'الفئة',price:'السعر',cost:'التكلفة',city:'المدينة',phone:'الجوال',branch:'الفرع',mobile:'الجوال',creditLimit:'حد الائتمان',points:'نقاط الولاء',terms:'الآجل',supplier:'المورد',product:'المنتج',qty:'الكمية',amount:'المبلغ',due:'الاستحقاق',status:'الحالة',date:'التاريخ',customer:'العميل',device:'الجهاز',type:'النوع',technician:'الفني',serial:'التسلسلي',ends:'ينتهي',provider:'الضمان',code:'الكود',percent:'خصم %',number:'الرقم',issuer:'الجهة',expiry:'الانتهاء',job:'الوظيفة',salary:'الراتب',allowances:'البدلات',docExpiry:'انتهاء الوثيقة',employeeName:'العامل',from:'من',to:'إلى',address:'العنوان',commercialRegister:'السجل التجاري',vatNumber:'الرقم الضريبي'};
 function fieldHtml(col,f){ const [k,label,type]=f;
   if(type&&type.startsWith('select:')) return `<div><label>${label}</label><select id="f_${col}_${k}">${type.slice(7).split(',').map(o=>`<option>${o}</option>`).join('')}</select></div>`;
   return `<div><label>${label}</label><input id="f_${col}_${k}" type="${type||'text'}"></div>`; }
-function crudBlock(col){ const s=SCHEMAS[col], list=active(col), arch=rows(col).filter(r=>r.archived);
-  return `<div class="card"><h3>إضافة — ${s.title}</h3><div class="form-grid">${s.fields.map(f=>fieldHtml(col,f)).join('')}</div>
-<button onclick="addRow('${col}')">حفظ</button></div>
+function crudBlock(col){ const s=SCHEMAS[col], list=active(col), arch=rows(col).filter(r=>r.archived), canManage=can(C.collectionPermission(col,'manage'));
+  return `${canManage?`<div class="card"><h3>إضافة — ${s.title}</h3><div class="form-grid">${s.fields.map(f=>fieldHtml(col,f)).join('')}</div>
+<button onclick="addRow('${col}')">حفظ</button></div>`:`<div class="notice">دورك الحالي للاطلاع فقط في ${s.title}، ولا يمكنك الإضافة أو الأرشفة.</div>`}
 <h3>${s.title} (${list.length})</h3>
 ${list.length?`<div class="table-wrap"><table><tr>${s.cols.map(c=>`<th>${COL_LABEL[c]||c}</th>`).join('')}${col==='products'?'<th>المخزون</th>':''}${col==='documents'?'<th>الحالة</th>':''}<th>إجراء</th></tr>
 ${list.map(r=>`<tr>${s.cols.map(c=>`<td>${esc(r[c]??'--')}</td>`).join('')}${col==='products'?`<td>${C.stockOf(rows('stockMoves'),r.id)} ${C.stockOf(rows('stockMoves'),r.id)<=(Number(r.minStock)||0)?'<span class="badge bad">نفاد</span>':''}</td>`:''}${col==='documents'?`<td><span class="badge ${C.expiryStatus(r.expiry).key==='expired'?'bad':C.expiryStatus(r.expiry).key==='soon'?'soon':'good'}">${C.expiryStatus(r.expiry).label}</span></td>`:''}
-<td><button class="ghost" onclick="archiveRow('${col}','${r.id}')">أرشفة</button></td></tr>`).join('')}</table></div>`:'<div class="empty">لا بيانات بعد — أضف أول سجل من النموذج أعلاه</div>'}
-${arch.length?`<p>مؤرشف (${arch.length}): ${arch.map(r=>`<button class="ghost" onclick="restoreRow('${col}','${r.id}')">استعادة ${esc(r.name||r.customer||r.employeeName||'سجل')}</button>`).join(' ')}</p>`:''}`; }
+<td>${canManage?`<button class="ghost" onclick="archiveRow('${col}','${r.id}')">أرشفة</button>`:'--'}</td></tr>`).join('')}</table></div>`:'<div class="empty">لا بيانات بعد — أضف أول سجل من النموذج أعلاه</div>'}
+${arch.length&&canManage?`<p>مؤرشف (${arch.length}): ${arch.map(r=>`<button class="ghost" onclick="restoreRow('${col}','${r.id}')">استعادة ${esc(r.name||r.customer||r.employeeName||'سجل')}</button>`).join(' ')}</p>`:''}`; }
 function crudTab(col){ $('#tabbody').innerHTML=crudBlock(col)+(col==='products'?importTools()+stockTools():''); }
 function importTools(){ return `<div class="card"><h3>استيراد منتجات من قالب Excel</h3>
 <p>نزّل قالب Excel المنسق من الصفحة الرئيسية، عدّل الخلايا الصفراء، ثم ارفعه هنا بصيغة XLSX. الحد الأقصى 512 كيلوبايت للتجربة، والباركود المكرر والصفوف الخاطئة تُتخطى مع تقرير برقم الصف، والكمية الافتتاحية تدخل المستودع الرئيسي.</p>
@@ -328,7 +345,7 @@ async function importProducts(input){ if(guardWrite()) return; const f=input.fil
   audit('استيراد منتجات Excel '+added); save(); input.value=''; render();
   toast('استُورد '+added+' منتجًا وتُخطي '+skipped+(errors.length?' — '+errors.slice(0,4).join('؛ '):''));
   if(errors.length) confirmDlg('تقرير أخطاء الاستيراد',errors.slice(0,20).join(' · ')+(errors.length>20?' · و'+(errors.length-20)+' خطأ آخر':''),()=>{}); }
-function addRow(col){ if(guardWrite()) return; const s=SCHEMAS[col], t=myTenant(), r={id:C.uid(col.slice(0,2)),tenantId:t.id,archived:false};
+function addRow(col){ if(guardWrite(C.collectionPermission(col,'manage'))) return; const s=SCHEMAS[col], t=myTenant(), r={id:C.uid(col.slice(0,2)),tenantId:t.id,archived:false};
   for(const [k,label,type] of s.fields){ let v=document.getElementById(`f_${col}_${k}`).value.trim(); if(type==='number') v=Number(v)||0; r[k]=v; }
   if(col==='customers'){
     const key=C.customerMobileKey(r.mobile);
@@ -338,14 +355,22 @@ function addRow(col){ if(guardWrite()) return; const s=SCHEMAS[col], t=myTenant(
     r.id='cust_'+t.id.replace(/[^A-Za-z0-9_-]/g,'_')+'_'+key.slice(1);
     r.mobile=key; r.mobileKey=key; r.name=r.name||'عميل ولاء'; r.points=0; r.loyaltyMember=true; r.loyaltyConsentAt=new Date().toISOString();
   }
+  if(col==='customers'&&r.vatNumber){ r.vatNumber=C.normalizeDigits(r.vatNumber); if(!C.validVatNumber(r.vatNumber)) return toast('الرقم الضريبي للعميل غير صحيح؛ 15 رقمًا يبدأ وينتهي بـ3 أو اتركه فارغًا'); }
+  if(col==='branches'&&r.commercialRegister){ r.commercialRegister=C.normalizeDigits(r.commercialRegister); if(!C.validCrNumber(r.commercialRegister)) return toast('رقم السجل التجاري للفرع يجب أن يكون 10 أرقام أو اتركه فارغًا'); }
   if(!r[s.fields[0][0]]) return toast('أدخل '+s.fields[0][1].replace(' *',''));
   if(!trialInfo().expired&&!t.trialEndsAt){ const lim=col==='products'?C.planLimit(t.plan,'products'):col==='branches'?C.planLimit(t.plan,'branches'):0;
     if(lim&&active(col).length>=lim) return toast('بلغت حد باقتك ('+lim+') — رقِّ الباقة من تبويب ترقية وتجديد'); }
   if(col==='products'&&r.barcode&&active('products').some(p=>String(p.barcode)===String(r.barcode))) return toast('الباركود مستخدم لمنتج آخر، لم يُحفظ');
   if(col==='attendance'){ const e=active('employees').find(x=>x.name===r.employeeName); r.employeeId=e?e.id:''; }
   db[col].push(r); audit('إضافة '+s.title); save(); toast('حُفظ السجل'); render(); }
-function archiveRow(col,id){ if(guardWrite()) return; const r=db[col].find(x=>x.id===id); confirmDlg('أرشفة سجل','يُؤرشف دون حذف ويمكن استعادته؟',()=>{r.archived=true;audit('أرشفة');save();render();}); }
-function restoreRow(col,id){ db[col].find(x=>x.id===id).archived=false; save(); render(); }
+function archiveRow(col,id){ if(guardWrite(C.collectionPermission(col,'manage'))) return; const r=db[col].find(x=>x.id===id);
+  confirmDlg('أرشفة سجل',col==='employees'?'يُؤرشف الموظف ويُوقف حساب دخوله دون حذف بياناته، ويمكن استعادته؟':'يُؤرشف دون حذف ويمكن استعادته؟',()=>{
+    r.archived=true;
+    if(col==='employees'){ const u=db.users.find(x=>x.employeeId===r.id&&x.tenantId===r.tenantId); if(u) u.archived=true; }
+    audit('أرشفة '+(SCHEMAS[col]?.title||col)+' '+(r.name||r.id)); save(); render(); }); }
+function restoreRow(col,id){ if(guardWrite(C.collectionPermission(col,'manage'))) return; const r=db[col].find(x=>x.id===id); r.archived=false;
+  if(col==='employees'){ const u=db.users.find(x=>x.employeeId===r.id&&x.tenantId===r.tenantId); if(u) u.archived=false; }
+  audit('استعادة '+(SCHEMAS[col]?.title||col)+' '+(r.name||r.id)); save(); render(); }
 function stockTools(){ const prods=active('products'), whs=active('warehouses');
   return `<div class="card"><h3>حركة مخزون: إدخال / تحويل / جرد</h3><div class="form-grid">
 <div><label>المنتج</label><select id="sm_p">${prods.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>
@@ -360,15 +385,32 @@ function addStock(){ if(guardWrite()) return; const t=myTenant(); if(!$('#sm_p')
 function tabBranches(){ $('#tabbody').innerHTML=crudBlock('branches')+crudBlock('warehouses'); }
 function tabPeople(){ const cust=active('customers'), inv=active('invoices');
   const debt=cust.map(c=>({c,d:inv.filter(i=>(i.customerId===c.id||(c.mobileKey&&i.customerMobileKey===c.mobileKey))&&i.payment==='آجل'&&i.status!=='returned').reduce((s,i)=>s+i.total,0)}));
-  $('#tabbody').innerHTML=crudBlock('customers')+`<div class="card"><h3>ديون العملاء (آجل)</h3>${debt.length?debt.map(x=>`<p>${esc(x.c.name||'عميل ولاء')} · ${esc(x.c.mobileKey||x.c.mobile||'--')}: <b>${money(x.d)}</b> · نقاط ${x.c.points||0}</p>`).join(''):'<p>لا عملاء بعد</p>'}</div>`+crudBlock('suppliers'); }
+  $('#tabbody').innerHTML=crudBlock('customers')+(can('finance.view')?`<div class="card"><h3>ديون العملاء (آجل)</h3>${debt.length?debt.map(x=>`<p>${esc(x.c.name||'عميل ولاء')} · ${esc(x.c.mobileKey||x.c.mobile||'--')}: <b>${money(x.d)}</b> · نقاط ${x.c.points||0}</p>`).join(''):'<p>لا عملاء بعد</p>'}</div>`:'')+(can('purchases.view')?crudBlock('suppliers'):''); }
 function tabFinance(){ $('#tabbody').innerHTML=crudBlock('expenses')+crudBlock('incomes'); }
 function tabService(){ $('#tabbody').innerHTML=crudBlock('serviceOrders')+crudBlock('warranties'); }
-function tabLoyalty(){ const t=myTenant();
-  $('#tabbody').innerHTML=`<div class="card"><h3>إعدادات الولاء والضريبة</h3><div class="form-grid">
-<div><label>نقاط لكل 100 ر.س مبيعات</label><input id="loy_rate" type="number" value="${t.loyaltyRate}"></div>
-<div><label>نسبة الضريبة % (حقل قابل للتوسع، ليست فوترة معتمدة بعد)</label><input id="tax_rate" type="number" value="${t.taxRate}"></div></div>
-<button onclick="saveSettings()">حفظ الإعدادات</button></div>`+crudBlock('offers'); }
-function saveSettings(){ const t=myTenant(); t.loyaltyRate=Number($('#loy_rate').value)||0; t.taxRate=Number($('#tax_rate').value)||0; save(); toast('حُفظت الإعدادات'); }
+function taxNoticeHtml(){ const st=C.taxStatus(myTenant());
+  return `<div class="notice"><b>${st.registered?'✅':'ℹ️'} ${esc(st.label)}</b>${st.registered?'<br>ستظهر الفاتورة بعنوان «فاتورة ضريبية مبسطة» مع ضريبة 15% ورمز QR.':'<br>ستظهر «فاتورة بيع» دون ضريبة ودون QR ضريبي. لإضافة الرقم الضريبي أدخله في بيانات المنشأة أدناه.'}</div>`; }
+function tabLoyalty(){ const t=myTenant(), st=C.taxStatus(t);
+  $('#tabbody').innerHTML=`<div class="card"><h3>بيانات المنشأة والفاتورة الضريبية المبسطة</h3>${taxNoticeHtml()}<div class="form-grid">
+<div><label>الاسم القانوني للمنشأة</label><input id="est_legal" value="${esc(t.legalName||t.shop||'')}"></div>
+<div><label>عنوان المنشأة</label><input id="est_address" value="${esc(t.address||'')}" placeholder="المدينة، الحي، الشارع"></div>
+<div><label>رقم السجل التجاري (10 أرقام)</label><input id="est_cr" inputmode="numeric" value="${esc(t.commercialRegister||'')}"></div>
+<div><label>الرقم الضريبي إن كنت مسجلًا (15 رقمًا يبدأ وينتهي بـ3)</label><input id="est_vat" inputmode="numeric" value="${esc(t.vatNumber||'')}" placeholder="فارغ = غير مسجل، لا ضريبة"></div>
+<div><label>حالة الضريبة (مرتبطة بالرقم الضريبي فقط)</label><input value="${st.registered?'مفعّلة إجباريًا 15%':'غير مفعّلة — لا رقم ضريبي صحيح'}" disabled></div>
+<div><label>نقاط الولاء لكل 100 ر.س مبيعات</label><input id="loy_rate" type="number" value="${t.loyaltyRate}"></div></div>
+<p>لا يوجد زر تفعيل يدوي: الرقم الضريبي الصحيح وحده يجعل الضريبة إجبارية، وغيابه يمنع استخدامها. شكل الفاتورة وQR لا يعنيان اعتمادًا أو ربطًا رسميًا مع الهيئة قبل استكمال الربط والتكامل والاعتماد للمرحلة الثانية.</p>
+<button onclick="saveSettings()">حفظ بيانات المنشأة</button></div>`+crudBlock('offers'); }
+function saveSettings(){ if(guardWrite('settings.manage')) return; const t=myTenant();
+  const legalName=$('#est_legal').value.trim(), address=$('#est_address').value.trim();
+  const commercialRegister=C.normalizeDigits($('#est_cr').value), vatNumber=C.normalizeDigits($('#est_vat').value);
+  if(!legalName) return toast('أدخل الاسم القانوني للمنشأة');
+  if(commercialRegister&&!C.validCrNumber(commercialRegister)) return toast('رقم السجل التجاري يجب أن يكون 10 أرقام، أو اتركه فارغًا');
+  if(vatNumber&&!C.validVatNumber(vatNumber)) return toast('الرقم الضريبي غير صحيح؛ يجب أن يكون 15 رقمًا يبدأ وينتهي بـ3، أو اتركه فارغًا إن لم تكن مسجلًا فلن تُستخدم الضريبة');
+  if(vatNumber&&(!address||!commercialRegister)) return toast('للمسجل ضريبيًا أكمل عنوان المنشأة ورقم السجل التجاري الصحيح قبل حفظ الرقم الضريبي');
+  t.legalName=legalName; t.address=address; t.commercialRegister=commercialRegister; t.vatNumber=vatNumber;
+  t.taxRate=C.effectiveTaxRate(t); t.loyaltyRate=Number($('#loy_rate').value)||0;
+  audit('حفظ بيانات المنشأة والضريبة'); save(); render();
+  toast(vatNumber?'حُفظت البيانات — الضريبة إجبارية 15% لأن الرقم الضريبي مسجل':'حُفظت البيانات — لا ضريبة لأن لا رقم ضريبي مسجل'); }
 
 /* ---------- نقطة البيع والورديات ---------- */
 function openShift(){ return active('shifts').find(s=>s.status==='open'); }
@@ -419,13 +461,13 @@ function declinePosLoyalty(){
   render(); toast('سنكمل البيع دون ولاء ولن يُحفظ رقم الجوال');
 }
 function clearPosCustomer(){ posCustomerId=''; posMobileInput=''; posCustomerNameInput=''; posLoyaltyState={status:'idle'}; render(); }
-function tabPos(){ const prods=active('products'), cust=active('customers'), whs=active('warehouses'), brs=active('branches'), sh=openShift();
-  const totals=C.invoiceTotals(cart,{taxRate:myTenant().taxRate});
+function tabPos(){ if(requirePermission('pos.use')){ $('#tabbody').innerHTML='<div class="empty">نقطة البيع للكاشير ومالك المتجر فقط</div>'; return; } const prods=active('products'), cust=active('customers'), whs=active('warehouses'), allBrs=active('branches'), brs=me().branchId?allBrs.filter(b=>b.id===me().branchId):allBrs, sh=openShift();
+  const taxSt=C.taxStatus(myTenant()), totals=C.invoiceTotals(cart,{taxRate:taxSt.rate});
   $('#tabbody').innerHTML=`
-<div class="card"><h3>وردية الكاشير</h3>${sh?`<p><span class="badge good">يعمل الآن</span> وردية مفتوحة منذ ${esc(sh.openedAt)} · نقد افتتاحي ${money(sh.openingCash)}</p>
+<div class="card"><h3>وردية الكاشير</h3>${sh?`<p><span class="badge good">يعمل الآن</span> وردية مفتوحة منذ ${esc(sh.openedAt)} · الكاشير ${esc(sh.cashierName||'--')} · نقد افتتاحي ${money(sh.openingCash)}</p>
 <label>النقد المعدود عند الإقفال</label><input id="sh_count" type="number"><button class="warn" onclick="closeShift()">إقفال الوردية</button>`
 :`<label>النقد الافتتاحي</label><input id="sh_open" type="number" value="0"><button onclick="startShift()">فتح وردية</button>`}</div>
-<div class="card"><h3>فاتورة بيع جديدة</h3><div class="form-grid">
+<div class="card"><h3>${taxSt.registered?'فاتورة ضريبية مبسطة جديدة':'فاتورة بيع جديدة — دون ضريبة'}</h3>${taxNoticeHtml()}<div class="form-grid">
 <div><label>الفرع</label><select id="pos_branch">${brs.map(b=>`<option>${esc(b.name)}</option>`).join('')}</select></div>
 <div><label>المستودع</label><select id="pos_wh">${whs.map(w=>`<option value="${w.id}">${esc(w.name)}</option>`).join('')}</select></div>
 <div><label>بحث / باركود</label><input id="pos_q" placeholder="امسح الباركود أو ابحث" oninput="posSearch()"></div></div>
@@ -436,23 +478,25 @@ ${cart.map((l,i)=>`<tr><td>${esc(l.name)}</td><td><input type="number" min="1" v
 :'<div class="empty">السلة فارغة</div>'}
 <div class="form-grid"><div><label>خصم (ر.س)</label><input id="pos_disc" type="number" value="0"></div>
 <div><label>استبدال نقاط ولاء (ر.س)${selectedPosCustomer()?' — المتاح '+(selectedPosCustomer().points||0):''}</label><input id="pos_loy" type="number" min="0" max="${selectedPosCustomer()?(selectedPosCustomer().points||0):0}" value="0" ${selectedPosCustomer()?'':'disabled'}></div>
-<div><label>طريقة الدفع</label><select id="pos_pay"><option>نقدي</option><option>شبكة</option><option>آجل</option></select></div></div>
-<p>المجموع قبل الضريبة ${money(totals.subtotal)} · ضريبة ${totals.taxRate}%: ${money(totals.tax)} · <b>الإجمالي التقريبي ${money(totals.total)}</b> (يُحسب نهائيًا مع الخصم والنقاط عند الحفظ)</p>
-<button onclick="checkout(this)">حفظ الفاتورة وطباعتها</button></div>
+<div><label>طريقة الدفع</label><select id="pos_pay"><option>نقدي</option><option>شبكة</option><option>آجل</option></select></div>
+<div><label>المبلغ المدفوع (اتركه فارغًا = كامل الإجمالي، وللآجل 0)</label><input id="pos_paid" type="number" min="0" step="0.01"></div></div>
+<p>${taxSt.registered?`المجموع قبل الضريبة ${money(totals.subtotal)} · ضريبة إجبارية 15%: ${money(totals.tax)} · <b>الإجمالي التقريبي شامل الضريبة ${money(totals.total)}</b>`:`المجموع ${money(totals.subtotal)} · <b>الإجمالي التقريبي دون ضريبة ${money(totals.total)}</b>`} (يُحسب نهائيًا مع الخصم والنقاط عند الحفظ)</p>
+<button onclick="checkout(this)">حفظ ${taxSt.registered?'الفاتورة الضريبية المبسطة':'فاتورة البيع'} وطباعتها</button></div>
 <h3>الفواتير</h3>${active('invoices').length?`<div class="table-wrap"><table><tr><th>رقم</th><th>العميل</th><th>الدفع</th><th>الإجمالي</th><th>الربح</th><th>الحالة</th><th>إجراء</th></tr>
 ${active('invoices').slice().reverse().map(i=>`<tr><td>${esc(i.number)}</td><td>${esc(i.customerName||'نقدي')}${i.customerMobileKey?'<br>'+esc(i.customerMobileKey):''}</td><td>${esc(i.payment)}</td><td>${money(i.total)}</td><td>${money(i.profit)}</td><td>${i.status==='returned'?'<span class="badge bad">مرتجعة</span>':'<span class="badge good">مباعة</span>'}</td>
-<td>${i.status!=='returned'?`<button class="ghost" onclick="returnInvoice('${i.id}')">مرتجع</button>`:''} <button class="ghost" onclick="printInvoice('${i.id}')">طباعة</button></td></tr>`).join('')}</table></div>`:'<div class="empty">لا فواتير بعد</div>'}`; }
+<td>${i.status!=='returned'?`<button class="ghost" onclick="returnInvoice('${i.id}')">مرتجع</button>`:''} <button class="ghost" onclick="printInvoice('${i.id}')">طباعة / PDF</button> <button class="ghost" onclick="shareInvoice('${i.id}')">مشاركة</button></td></tr>`).join('')}</table></div>`:'<div class="empty">لا فواتير بعد</div>'}`; }
 function posSearch(){ const q=$('#pos_q').value.trim().toLowerCase();
   const list=active('products').filter(p=>!q||p.name.toLowerCase().includes(q)||String(p.barcode||'').includes(q));
   $('#pos_results').innerHTML=list.length?list.map(p=>`<button class="ghost" onclick="addCart('${p.id}')">${esc(p.name)} · ${money(p.price)}</button>`).join(' '):'<p>لا منتج مطابق</p>'; }
 function addCart(id){ const p=active('products').find(x=>x.id===id); const ex=cart.find(l=>l.productId===id);
   if(ex) ex.qty++; else cart.push({productId:id,name:p.name,price:Number(p.price)||0,cost:Number(p.cost)||0,qty:1}); render(); }
-function startShift(){ if(guardWrite()) return; const t=myTenant(); db.shifts.push({id:C.uid('sh'),tenantId:t.id,status:'open',openingCash:Number($('#sh_open').value)||0,openedAt:new Date().toLocaleString('ar-SA'),archived:false}); save(); toast('فُتحت الوردية — يعمل الآن'); render(); }
-function closeShift(){ const sh=openShift(), counted=Number($('#sh_count').value)||0;
+function startShift(){ if(guardWrite('pos.use')) return; const t=myTenant(),u=me(); db.shifts.push({id:C.uid('sh'),tenantId:t.id,status:'open',openingCash:Number($('#sh_open').value)||0,openedAt:new Date().toISOString(),cashierId:u.id,cashierName:u.username,branchId:u.branchId||'',branch:u.branch||'',archived:false}); audit('فتح وردية كاشير'); save(); toast('فُتحت الوردية باسم '+u.username+' — يعمل الآن'); render(); }
+function closeShift(){ if(guardWrite('pos.use')) return; const sh=openShift(), counted=Number($('#sh_count').value)||0;
+  if(sh&&sh.cashierId&&sh.cashierId!==me().id&&me().role!=='store_owner') return toast('هذه الوردية باسم '+sh.cashierName+'، لا يغلقها إلا صاحبها أو مالك المتجر');
   const cashSales=active('invoices').filter(i=>i.shiftId===sh.id&&i.payment==='نقدي'&&i.status!=='returned').reduce((s,i)=>s+i.total,0);
   const expected=sh.openingCash+cashSales;
-  confirmDlg('إقفال الوردية',`النقد المتوقع ${money(expected)} والمعدود ${money(counted)} والفرق ${money(counted-expected)}. إقفال؟`,()=>{sh.status='closed';sh.counted=counted;sh.expected=expected;save();toast('أُقفلت الوردية والفرق '+money(counted-expected));render();}); }
-function checkout(btn){ if(guardWrite()) return; if(!cart.length) return toast('السلة فارغة، أضف منتجًا أولًا');
+  confirmDlg('إقفال الوردية',`النقد المتوقع ${money(expected)} والمعدود ${money(counted)} والفرق ${money(counted-expected)}. إقفال؟`,()=>{sh.status='closed';sh.counted=counted;sh.expected=expected;sh.closedAt=new Date().toISOString();sh.closedBy=me().username;audit('إقفال وردية كاشير بفرق '+money(counted-expected));save();toast('أُقفلت الوردية والفرق '+money(counted-expected));render();}); }
+function checkout(btn){ if(guardWrite('pos.use')) return; if(!cart.length) return toast('السلة فارغة، أضف منتجًا أولًا');
   const mobileEl=$('#pos_mobile'); if(mobileEl) posMobileInput=mobileEl.value;
   if(posMobileInput.trim()&&!selectedPosCustomer()&&posLoyaltyState.status!=='declined'){
     searchPosCustomer();
@@ -465,38 +509,100 @@ function checkout(btn){ if(guardWrite()) return; if(!cart.length) return toast('
   for(const l of cart){ const avail=C.stockOf(rows('stockMoves'),l.productId,whId);
     if(l.qty>avail) return toast('مخزون «'+l.name+'» في المستودع المختار '+avail+' فقط، عدّل الكمية أو بدّل المستودع'); }
   const loy=Math.min(Number($('#pos_loy').value)||0, cust?(cust.points||0):0);
-  const totals=C.invoiceTotals(cart,{discount:Number($('#pos_disc').value)||0,loyaltyRedeem:loy,taxRate:t.taxRate});
+  const taxSt=C.taxStatus(t), totals=C.invoiceTotals(cart,{discount:Number($('#pos_disc').value)||0,loyaltyRedeem:loy,taxRate:taxSt.rate});
+  const branchName=$('#pos_branch').value, branch=active('branches').find(b=>b.name===branchName)||null, seller=C.sellerSnapshot(t,branch);
+  const paidRaw=$('#pos_paid').value.trim(), paidAmount=paidRaw===''?($('#pos_pay').value==='آجل'?0:totals.total):Math.max(0,Number(paidRaw)||0);
   const loyaltyEarned=cust?C.loyaltyEarn(totals.total,t.loyaltyRate):0;
-  const inv={id:C.uid('inv'),tenantId:t.id,number:'INV-'+(1000+db.invoices.filter(i=>i.tenantId===t.id).length+1),branch:$('#pos_branch').value,warehouseId:$('#pos_wh').value,
-    customerId:custId,customerName:cust?cust.name:'',customerMobile:cust?cust.mobileKey:'',customerMobileKey:cust?cust.mobileKey:'',payment:$('#pos_pay').value,lines:JSON.parse(JSON.stringify(cart)),...totals,loyaltyRedeemed:totals.loyalty,loyaltyEarned,loyaltyRate:t.loyaltyRate,status:'sold',
-    shiftId:openShift()?.id||'',at:new Date().toISOString(),archived:false};
+  const inv={id:C.uid('inv'),tenantId:t.id,number:'INV-'+(1000+db.invoices.filter(i=>i.tenantId===t.id).length+1),documentType:taxSt.registered?'simplified-tax-invoice':'sales-invoice',sellerName:seller.name,sellerAddress:seller.address,sellerCommercialRegister:seller.commercialRegister,sellerVatNumber:seller.vatNumber,branch:branchName,branchId:branch?branch.id:'',warehouseId:$('#pos_wh').value,paidAmount,
+    customerId:custId,customerName:cust?cust.name:'',customerMobile:cust?cust.mobileKey:'',customerMobileKey:cust?cust.mobileKey:'',customerVatNumber:cust?(cust.vatNumber||''):'',customerAddress:cust?(cust.address||''):'',payment:$('#pos_pay').value,lines:JSON.parse(JSON.stringify(cart)),...totals,loyaltyRedeemed:totals.loyalty,loyaltyEarned,loyaltyRate:t.loyaltyRate,status:'sold',
+    shiftId:openShift()?.id||'',cashierId:me().id,cashierName:me().username,at:new Date().toISOString(),archived:false};
   cart.forEach(l=>db.stockMoves.push({id:C.uid('sm'),tenantId:t.id,productId:l.productId,warehouseId:inv.warehouseId,qty:-l.qty,type:'بيع '+inv.number,at:inv.at,archived:false}));
   if(cust){ cust.points=Math.max(0,(cust.points||0)-totals.loyalty)+loyaltyEarned; }
   db.invoices.push(inv); audit('فاتورة '+inv.number); cart=[]; posCustomerId=''; posMobileInput=''; posCustomerNameInput=''; posLoyaltyState={status:'idle'}; save(); toast('حُفظت الفاتورة '+inv.number+' بإجمالي '+money(inv.total)); render(); printInvoice(inv.id); }
-function returnInvoice(id){ if(guardWrite()) return; const inv=db.invoices.find(i=>i.id===id);
+function returnInvoice(id){ if(guardWrite('pos.use')) return; const inv=db.invoices.find(i=>i.id===id);
   if(!inv||inv.status==='returned') return toast('الفاتورة مرتجعة أصلًا');
   confirmDlg('مرتجع فاتورة '+inv.number,'يُرجع المخزون وتُلغى قيمة الفاتورة من المبيعات، وتُعاد النقاط المستبدلة وتُخصم النقاط المكتسبة منها؟',()=>{
     if(inv.status==='returned') return;
-    inv.status='returned'; inv.returnedAt=new Date().toISOString();
+    inv.status='returned'; inv.returnedAt=new Date().toISOString(); inv.returnNumber='CN-'+(1000+db.invoices.filter(i=>i.tenantId===inv.tenantId&&i.returnNumber).length+1); inv.originalInvoiceId=inv.id; inv.originalInvoiceNumber=inv.number;
     inv.lines.forEach(l=>db.stockMoves.push({id:C.uid('sm'),tenantId:inv.tenantId,productId:l.productId,warehouseId:inv.warehouseId,qty:l.qty,type:'مرتجع '+inv.number,at:inv.returnedAt,archived:false}));
     const cust=db.customers.find(c=>c.tenantId===inv.tenantId&&((inv.customerId&&c.id===inv.customerId)||(inv.customerMobileKey&&c.mobileKey===inv.customerMobileKey)))||null;
     const adj=cust?C.reverseLoyaltyOnReturn(cust,inv,myTenant()?.loyaltyRate):null;
     audit('مرتجع '+inv.number); save();
-    toast(adj?('سُجل المرتجع وأُعيد المخزون، وعُكست نقاط الولاء: أُعيدت '+adj.redeemed+' وخُصمت '+adj.earned+' مكتسبة'):'سُجل المرتجع وأُعيد المخزون'); render(); }); }
-function printInvoice(id){ const i=db.invoices.find(x=>x.id===id), t=myTenant();
-  const w=window.open('','_blank'); if(!w) return toast('اسمح بالنوافذ المنبثقة للطباعة');
-  w.document.write(`<html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${i.number}</title><style>body{font-family:Tahoma}table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:6px}</style></head><body>
-<h2>${esc(t.shop)}</h2><p>فاتورة ${i.number} · ${new Date(i.at).toLocaleString('ar-SA')} · الدفع: ${esc(i.payment)} ${i.customerName?'· العميل: '+esc(i.customerName)+(i.customerMobileKey?' · '+esc(i.customerMobileKey):''):''}</p>
-<table><tr><th>المنتج</th><th>الكمية</th><th>السعر</th><th>المجموع</th></tr>${i.lines.map(l=>`<tr><td>${esc(l.name)}</td><td>${l.qty}</td><td>${money(l.price)}</td><td>${money(l.qty*l.price)}</td></tr>`).join('')}</table>
-<p>المجموع ${money(i.subtotal)} · خصم ${money(i.discount)} · نقاط ${money(i.loyalty)} · ضريبة ${i.taxRate}%: ${money(i.tax)}<br><b>الإجمالي ${money(i.total)}</b></p>
-<p>${t.demo?'بيانات تجريبية للاختبار فقط — ':''}فاتورة داخلية — ليست فوترة معتمدة من هيئة الزكاة والضريبة والجمارك بعد.</p><script>print()<\/script></body></html>`); w.document.close(); }
+    toast(adj?('سُجل المرتجع '+inv.returnNumber+' المرتبط بـ'+inv.number+' وأُعيد المخزون، وعُكست نقاط الولاء: أُعيدت '+adj.redeemed+' وخُصمت '+adj.earned+' مكتسبة'):'سُجل المرتجع '+inv.returnNumber+' المرتبط بـ'+inv.number+' وأُعيد المخزون'); render(); printInvoice(inv.id); }); }
+function invoiceModel(id){ const i=db.invoices.find(x=>x.id===id), t=myTenant(); if(!i||!t) return null;
+  const branch=rows('branches').find(b=>b.id===i.branchId||b.name===i.branch)||null;
+  return C.simplifiedInvoiceModel(t,i,branch); }
+function openInvoice(id,autoPrint){ const m=invoiceModel(id); if(!m) return toast('لم أجد الفاتورة');
+  const w=window.open('','_blank'); if(!w) return toast('اسمح بالنوافذ المنبثقة لعرض الفاتورة وطباعتها');
+  w.document.write(window.RetailInvoice.invoiceDocument(m,{autoPrint:!!autoPrint})); w.document.close(); }
+function printInvoice(id){ openInvoice(id,true); }
+function shareInvoice(id){ openInvoice(id,false); toast('افتح زر مشاركة أعلى الفاتورة، أو طباعة / حفظ PDF'); }
 
 /* ---------- العمال والرواتب ---------- */
+function accountCard(){
+  if(!can('users.manage')) return '';
+  const t=myTenant(), users=db.users.filter(u=>u.tenantId===t.id), emps=active('employees'), brs=active('branches');
+  return `<div class="card"><h3>حسابات الموظفين داخل المتجر</h3>
+  <p>لكل موظف حساب دخول مستقل ببريده وكلمة مروره، وصلاحياته بحسب دوره وفرعه، وكل إجراء يُسجل في التدقيق باسمه ودوره. أرشفة الموظف توقف حسابه دون حذف بياناته.</p>
+  <div class="form-grid">
+    <div><label>موظف موجود (اختياري)</label><select id="acc_employee"><option value="">موظف جديد</option>${emps.map(e=>`<option value="${e.id}">${esc(e.name)} — ${esc(e.job||C.roleName(e.role))}</option>`).join('')}</select></div>
+    <div><label>اسم الموظف الجديد / اسم العرض</label><input id="acc_name" placeholder="مثال: أحمد — كاشير"></div>
+    <div><label>الدور</label><select id="acc_role">${Object.entries(C.ROLES).map(([k,v])=>`<option value="${k}">${v.name}</option>`).join('')}</select></div>
+    <div><label>الفرع</label><select id="acc_branch">${brs.map(b=>`<option value="${b.id}">${esc(b.name)}</option>`).join('')}</select></div>
+    <div><label>بريد الدخول</label><input id="acc_email" type="email" autocomplete="off" placeholder="name@store.sa"></div>
+    <div><label>الجوال</label><input id="acc_mobile" type="tel" placeholder="05xxxxxxxx"></div>
+    <div><label>كلمة مرور أولية</label><div class="pass-wrap"><input id="acc_pass" type="password" autocomplete="new-password" placeholder="6 أحرف فأكثر"><button type="button" class="eye" onclick="togglePass(this)" aria-label="إظهار كلمة المرور">👁</button></div></div>
+  </div>
+  <button onclick="createEmployeeAccount(this)">إنشاء حساب الموظف</button>
+  <h4>الحسابات الحالية</h4>
+  <div class="table-wrap"><table><tr><th>الموظف</th><th>الدور</th><th>الفرع</th><th>بريد الدخول</th><th>الحالة</th><th>إجراء</th></tr>
+  ${users.map(u=>`<tr><td>${esc(u.username)}</td><td>${C.roleName(u.role)}</td><td>${esc(u.branch||'--')}</td><td>${esc(u.email)}</td><td>${u.archived?'<span class="badge warn">مؤرشف وموقوف</span>':'<span class="badge good">يعمل الآن</span>'}</td>
+  <td>${u.id===me().id?'حسابك الحالي':u.archived?`<button class="ghost" onclick="setAccountArchived('${u.id}',false)">استعادة وتفعيل</button>`:`<button class="ghost" onclick="setAccountArchived('${u.id}',true)">أرشفة وإيقاف</button>`}</td></tr>`).join('')}
+  </table></div></div>`;
+}
+async function createEmployeeAccount(btn){
+  if(guardWrite('users.manage')) return;
+  const t=myTenant(), employeeId=$('#acc_employee').value, role=$('#acc_role').value,
+    branchId=$('#acc_branch').value, branch=active('branches').find(b=>b.id===branchId)?.name||'',
+    email=$('#acc_email').value.trim().toLowerCase(), mobile=$('#acc_mobile').value.trim(), pass=$('#acc_pass').value;
+  let emp=employeeId?db.employees.find(e=>e.id===employeeId):null;
+  const name=($('#acc_name').value.trim()||emp?.name||'');
+  if(!name) return toast('أدخل اسم الموظف أو اختر موظفًا موجودًا');
+  if(!email.includes('@')) return toast('أدخل بريد دخول صحيحًا للموظف');
+  if(db.users.some(u=>u.email===email)) return toast('هذا البريد مستخدم في حساب آخر؛ لكل موظف بريد دخول مستقل');
+  if(!C.isValidSaudiMobile(mobile)) return toast('أدخل رقم جوال سعوديًا صحيحًا للموظف');
+  if(pass.length<6) return toast('كلمة المرور الأولية 6 أحرف فأكثر');
+  btn.disabled=true; btn.textContent='جارٍ إنشاء الحساب…';
+  if(!emp){ emp={id:C.uid('emp'),tenantId:t.id,name,job:C.roleName(role),role,branchId,branch,mobile:C.normalizeSaudiMobile(mobile),email,salary:0,allowances:0,archived:false}; db.employees.push(emp); }
+  else { emp.name=name; emp.role=role; emp.job=C.roleName(role); emp.branchId=branchId; emp.branch=branch; emp.mobile=C.normalizeSaudiMobile(mobile); emp.email=email; emp.archived=false; }
+  db.users.push({id:C.uid('u'),tenantId:t.id,employeeId:emp.id,username:name,mobile:emp.mobile,email,passHash:await hash(pass),role,branchId,branch,archived:false});
+  audit('إنشاء حساب موظف '+name+' بدور '+C.roleName(role)+' في '+branch); save(); toast('أُنشئ حساب '+name+' بدور '+C.roleName(role)); render();
+}
+function setAccountArchived(userId,archived){
+  if(guardWrite('users.manage')) return;
+  const u=db.users.find(x=>x.id===userId); if(!u||u.id===me().id) return;
+  confirmDlg(archived?'أرشفة حساب موظف':'استعادة حساب موظف',
+    archived?`يُوقف دخول ${u.username} (${C.roleName(u.role)}) وتُؤرشف بياناته دون حذف. متابعة؟`:`يُعاد تفعيل دخول ${u.username} (${C.roleName(u.role)}). متابعة؟`,
+    ()=>{ u.archived=archived; const emp=db.employees.find(e=>e.id===u.employeeId); if(emp) emp.archived=archived;
+      audit((archived?'أرشفة':'استعادة')+' حساب موظف '+u.username); save(); render(); });
+}
+function approvePayroll(){
+  if(guardWrite('payroll.approve')) return;
+  const t=myTenant(), month=new Date().toISOString().slice(0,7);
+  if((db.payrollApprovals||[]).some(x=>x.tenantId===t.id&&x.month===month&&!x.archived)) return toast('مسير رواتب هذا الشهر معتمد سابقًا');
+  confirmDlg('اعتماد مسير الرواتب','اعتماد مسير رواتب '+month+' ومراجعته من '+me().username+' ('+C.roleName(me().role)+')؟',()=>{
+    db.payrollApprovals.push({id:C.uid('pay'),tenantId:t.id,month,approvedBy:me().username,role:me().role,at:new Date().toISOString(),archived:false});
+    audit('اعتماد مسير رواتب '+month); save(); toast('اعتُمد مسير الرواتب وسُجل باسمك'); render(); });
+}
 function tabHr(){ const emps=active('employees'), att=rows('attendance');
-  $('#tabbody').innerHTML=crudBlock('employees')+crudBlock('attendance')+crudBlock('leaves')+
+  $('#tabbody').innerHTML=accountCard()+crudBlock('employees')+crudBlock('attendance')+crudBlock('leaves')+
   `<div class="card"><h3>مسير الرواتب (من الحضور المسجل)</h3>${emps.length?`<div class="table-wrap"><table><tr><th>العامل</th><th>الأساسي</th><th>البدلات</th><th>غياب</th><th>تأخير</th><th>خصم</th><th>الصافي</th></tr>
 ${emps.map(e=>{const p=C.payroll(e,att);return `<tr><td>${esc(e.name)}</td><td>${money(p.base)}</td><td>${money(p.allowances)}</td><td>${p.absent}</td><td>${p.late}</td><td>${money(p.deduct)}</td><td><b>${money(p.net)}</b></td></tr>`;}).join('')}</table></div>
-<p>الإجمالي الصافي: <b>${money(emps.reduce((s,e)=>s+C.payroll(e,att).net,0))}</b></p>`:'<div class="empty">لا عمال بعد</div>'}</div>`; }
+<p>الإجمالي الصافي: <b>${money(emps.reduce((s,e)=>s+C.payroll(e,att).net,0))}</b></p>
+  ${(()=>{const month=new Date().toISOString().slice(0,7),ap=(db.payrollApprovals||[]).find(x=>x.tenantId===myTenant().id&&x.month===month&&!x.archived);
+    return ap?`<p><span class="badge good">معتمد</span> مسير ${month} اعتمده ${esc(ap.approvedBy)} (${C.roleName(ap.role)})</p>`
+      :can('payroll.approve')?`<button onclick="approvePayroll()">مراجعة واعتماد مسير رواتب ${month}</button>`:'<p>اعتماد المسير لمالك المتجر أو كبير المحاسبين.</p>';})()}
+  `:'<div class="empty">لا عمال بعد</div>'}</div>`; }
 
 /* ---------- التقارير والتصدير ---------- */
 function tabReports(){ const inv=active('invoices').filter(i=>i.status!=='returned');
@@ -511,8 +617,9 @@ function tabReports(){ const inv=active('invoices').filter(i=>i.status!=='return
 <button onclick="exportCsv('invoices')">فواتير Excel</button> <button class="ghost" onclick="exportCsv('products')">منتجات Excel</button>
 <button class="ghost" onclick="exportCsv('expenses')">مصروفات Excel</button> <button class="ghost" onclick="window.print()">طباعة التقرير</button>
 <button class="ghost" onclick="backup()">نسخة احتياطية JSON</button>
-<label style="display:block;margin-top:10px">استرجاع نسخة احتياطية <input type="file" accept=".json" onchange="restoreBackup(this)"></label></div>`; }
-function exportCsv(col){ const list=rows(col); if(!list.length) return toast('لا بيانات للتصدير');
+<label style="display:block;margin-top:10px">استرجاع نسخة احتياطية <input type="file" accept=".json" onchange="restoreBackup(this)"></label></div>
+<div class="card"><h3>سجل التدقيق باسم الموظف ودوره</h3>${rows('audit').slice(-30).reverse().map(a=>`<p>${esc(a.action)} — <b>${esc(a.by)}</b>${a.role?' ('+C.roleName(a.role)+')':''}${a.branch?' · '+esc(a.branch):''}</p>`).join('')||'<p>لا سجل بعد</p>'}</div>`; }
+function exportCsv(col){ if(requirePermission('reports.view')) return; const list=rows(col); if(!list.length) return toast('لا بيانات للتصدير');
   const keys=[...new Set(list.flatMap(r=>Object.keys(r)))].filter(k=>!['tenantId','lines'].includes(k));
   const csv=[keys.map(k=>C.csvCell(k)).join(','),...list.map(r=>keys.map(k=>C.csvCell(r[k])).join(','))].join('\n');
   download(col+'-متجري.csv',csv); toast('صُدّر ملف Excel (CSV منسق)'); }

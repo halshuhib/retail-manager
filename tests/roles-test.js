@@ -1,0 +1,25 @@
+const assert=require('assert'); const C=require('../core.js');
+assert.strictEqual(C.can('store_owner','users.manage'),true);
+assert.strictEqual(C.can('store_owner','settings.manage'),true);
+assert.strictEqual(C.can('chief_accountant','payroll.approve'),true);
+assert.strictEqual(C.can('chief_accountant','accounting.approve'),true);
+assert.strictEqual(C.can('chief_accountant','pos.use'),false);
+assert.strictEqual(C.can('chief_accountant','settings.manage'),false);
+assert.strictEqual(C.can('accountant','finance.manage'),true);
+assert.strictEqual(C.can('accountant','reports.view'),true);
+assert.strictEqual(C.can('accountant','payroll.view'),false);
+assert.strictEqual(C.can('accountant','hr.view'),false);
+assert.strictEqual(C.can('cashier','pos.use'),true);
+for(const p of ['finance.view','finance.manage','hr.view','payroll.view','settings.manage','reports.view','users.manage','upgrade.manage']) assert.strictEqual(C.can('cashier',p),false,p);
+assert.strictEqual(C.can('technician','service.manage'),true);
+assert.strictEqual(C.can('technician','finance.view'),false);
+assert.ok(!C.tabsForRole('cashier').includes('finance'));
+assert.ok(!C.tabsForRole('cashier').includes('hr'));
+assert.ok(!C.tabsForRole('cashier').includes('loyalty'));
+assert.ok(C.tabsForRole('chief_accountant').includes('hr'));
+assert.ok(!C.tabsForRole('accountant').includes('hr'));
+const d=C.buildDemoData('2026-12-18T09:00:00Z');
+assert.strictEqual(d.users.length,5);
+assert.deepStrictEqual(d.users.map(u=>u.role),['store_owner','chief_accountant','accountant','cashier','technician']);
+for(const u of d.users){ const e=d.employees.find(x=>x.id===u.employeeId); assert.ok(e,u.email); assert.strictEqual(e.role,u.role); assert.strictEqual(e.email,u.email); assert.ok(u.branchId); assert.strictEqual(u.archived,false); }
+console.log('RETAIL EMPLOYEE ROLES TESTS PASSED');
